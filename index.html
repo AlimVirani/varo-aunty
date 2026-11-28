@@ -215,6 +215,17 @@ table.roster td.role{font-weight:800;white-space:nowrap;width:110px;padding-top:
 .col ul{list-style:none;margin:0;padding:0;font-size:13px}
 .col li{padding:3px 0;border-bottom:1px solid var(--line)}
 
+/* intelligence */
+.suggbox{background:var(--info-soft);border:2px solid var(--teal);border-radius:14px;padding:8px 12px}
+.why{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
+.why span{font-size:11px;background:var(--surface);border:1.5px solid var(--line);border-radius:999px;padding:1px 7px;color:var(--fg)}
+.balnote{color:var(--warn);font-weight:700}
+.fair{margin-top:14px;border:2px dashed var(--line);border-radius:14px;padding:10px 12px}
+.fairgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;margin-top:6px}
+.fairgrid b{display:block;font-family:var(--font-display);font-size:22px;font-weight:400;color:var(--orange-deep);line-height:1.1}
+.fairgrid span{font-size:12px;color:var(--muted)}
+.filters{margin:8px 0 4px}
+
 /* fun */
 @keyframes toastin{from{opacity:0;transform:translate(-50%,14px) scale(.9)}to{opacity:1;transform:translate(-50%,0) scale(1)}}
 .toast{animation:toastin .28s cubic-bezier(.34,1.56,.64,1)}
@@ -263,7 +274,7 @@ function seedPeople(){
     P('rahim','Rahim M.','M','60s','H_rahim',['First dua','Second dua','Gatpat dua','Tasbih','Firman'],{'First dua':3,'Second dua':1,'Gatpat dua':1,'Tasbih':2,'Firman':5},5,['Thu','Fri'],{reply:'no'}),
     P('sameer','Sameer M.','M','teen','H_rahim',['Tasbih','First dua'],{'Tasbih':3},1,['Fri'],{reply:'yes'}),
     P('yasmin','Yasmin H.','F','20s',  'H_yasmin',['First dua'],{},0,['Fri'],{reply:'yes'}),
-    P('karim','Karim P.','M','50s','H_karim',['Tasbih','Ginan'],{'Tasbih':1,'Ginan':3},4,['Thu'],{reply:'no'}),
+    P('karim','Karim P.','M','50s','H_karim',['Tasbih','Ginan'],{'Tasbih':1,'Ginan':3},4,['Thu'],{reply:'no',declines:2}),
     P('salima','Salima R.','F','30s','H_salima',['Second dua','Ginan'],{'Second dua':10,'Ginan':10},0,['Fri'],{reply:'silent',declines:3,noreply:2}),
     P('hussein','Hussein D.','M','40s','H_hussein',['Firman','Gatpat dua'],{'Firman':4,'Gatpat dua':5},2,['Fri'],{reply:'silent',away:'Away until 2 Dec'}),
     P('rozina','Rozina T.','F','60s','H_rozina',['Ginan'],{'Ginan':2},3,['Thu'],{reply:'yes'}),
@@ -278,7 +289,7 @@ const HOUSEHOLDS = {
 };
 
 function seedSessions(){
-  const S = (id,label,dow,template,time)=>({id,label,dow,template,time,slots:TEMPLATES[template].map(role=>({role,assigned:null,asks:[],standby:null,dropped:[],reminded:false}))});
+  const S = (id,label,dow,template,time)=>({id,label,dow,template,time,dayOf:true,slots:TEMPLATES[template].map(role=>({role,assigned:null,asks:[],standby:null,dropped:[],reminded:false}))});
   const s = [
     S('thu','Thu 26 Nov','Thu','Thursday','Evening'),
     S('fri','Fri 27 Nov','Fri','Friday','Evening'),
@@ -311,7 +322,7 @@ function reset(){
     nextId: 10,
     scenarioDone: {},
   };
-  ui = { view:'admin', adminTab:'roster', volTab:'home', actingAs:null, panel:null, selected:{}, compose:null, release:null, person:null, search:'', sessionPanel:null };
+  ui = { view:'admin', adminTab:'roster', volTab:'home', peopleFilter:'all', actingAs:null, panel:null, selected:{}, compose:null, release:null, person:null, search:'', sessionPanel:null };
   logEv('auto','Demo reset. All names and dates are made up.');
   render();
 }
@@ -392,6 +403,21 @@ function shortlist(sid,role){
   };
   return elig.sort((a,b)=>score(b)-score(a));
 }
+// Plain-language signals. Rules, not a model; every suggestion shows its reasons so the admin can disagree.
+function yesWords(p){ const asked=p.count90+p.declines+p.noreply; if(asked<3) return 'not asked much yet'; const r=p.count90/asked; if(r>=.75) return 'usually says yes'; if(r>=.4) return 'sometimes says yes'; return p.noreply>p.declines?'often no reply':'often says no'; }
+function reasons(p,sid,role){ const r=[]; const lr=role.toLowerCase(); if(requestsFor(sid,role).some(x=>x.pid===p.id)) r.push('asked for it');
+  const a=attendanceOf(sid,p.id); if(a==='yes') r.push('coming'); else if(likely(sid,p.id)) r.push('usually comes '+session(sid).dow);
+  const w=weeksAgo(p,role); r.push(w==null?`never done ${lr}`:w>=8?`${w} weeks since ${lr}`:`did ${lr} ${w} wk ago`);
+  r.push(yesWords(p)); if(p.credit) r.push('said yes before, not used'); if(p.count90===0) r.push('no varos in 90 days'); return r.slice(0,4); }
+function suggestions(sid,role){ const sl=slot(sid,role); const askedIds=sl.asks.map(a=>a.pid); return shortlist(sid,role).filter(p=>!askedIds.includes(p.id)&&!p.away&&attendanceOf(sid,p.id)!=='no'&&!assignedElsewhere(sid,p.id,role).length).slice(0,3); }
+function balance(sid){ const ps=session(sid).slots.filter(x=>x.assigned).map(x=>person(x.assigned)); const n=ps.length; if(n<2) return null;
+  const m=ps.filter(p=>p.g==='M').length, f=n-m, young=ps.filter(p=>['teen','20s'].includes(p.age)).length; const notes=[];
+  if(m===n) notes.push(`all ${n} are men`); else if(f===n) notes.push(`all ${n} are women`); else if(m/n>=.75||f/n>=.75) notes.push(`${Math.max(m,f)} of ${n} are ${m>f?'men':'women'}`);
+  if(n>=3&&young===0) notes.push('no one under 30'); return notes.length?notes.join(' · '):null; }
+function fairness(){ const ppl=state.people; const total=ppl.reduce((a,p)=>a+p.count90,0); const did=ppl.filter(p=>p.count90>0); const top=[...did].sort((a,b)=>b.count90-a.count90).slice(0,5);
+  const topSum=top.reduce((a,p)=>a+p.count90,0); const w=ppl.filter(p=>p.g==='F').reduce((a,p)=>a+p.count90,0); const young=ppl.filter(p=>['teen','20s'].includes(p.age)).reduce((a,p)=>a+p.count90,0);
+  return {total,unique:did.length,topShare:total?Math.round(topSum/total*100):0,top,women:total?Math.round(w/total*100):0,young}; }
+function overdueRoles(p,weeks=8){ return p.can.filter(r=>p.last[r]==null||p.last[r]>=weeks).map(r=>p.last[r]==null?`${r} (never)`:`${r} (${p.last[r]} wk)`); }
 
 // ---------- actions ----------
 function sendText(pid,body,kind,meta={}){ state.texts.unshift({id:uid(),to:pid,dir:'out',body,kind,at:now(),meta,answered:false}); logEv('text',`Text to ${person(pid).name}: ${kind}`); }
@@ -516,7 +542,7 @@ function renderAdmin(){
 }
 function renderRoster(){
   const roles=ALL_ROLES.filter(r=>state.sessions.some(s=>s.slots.some(sl=>sl.role===r)));
-  const head=state.sessions.map(s=>{ const open=s.slots.filter(x=>!x.assigned).length; const going=state.people.filter(p=>attendanceOf(s.id,p.id)==='yes').length; return `<th><span class="sess">${esc(s.label)}</span><br><span>${esc(s.template)} · ${esc(s.time)}</span><br><span class="openct ${open?'':'muted'}" style="${open?'color:var(--danger)':''}">${open?open+' open':'all set'}</span><br><button class="going" data-action="openSession" data-sid="${s.id}">${going} going</button></th>`; }).join('');
+  const head=state.sessions.map(s=>{ const open=s.slots.filter(x=>!x.assigned).length; const bal=balance(s.id); const going=state.people.filter(p=>attendanceOf(s.id,p.id)==='yes').length; return `<th><span class="sess">${esc(s.label)}</span><br><span>${esc(s.template)} · ${esc(s.time)}</span><br><span class="openct ${open?'':'muted'}" style="${open?'color:var(--danger)':''}">${open?open+' open':'all set'}</span>${bal?`<br><span class="tiny balnote">${esc(bal)}</span>`:''}<br><button class="going" data-action="openSession" data-sid="${s.id}">${going} going</button></th>`; }).join('');
   const mark={asked:'…',yes:'✓',no:'✗',noreply:'–',chosen:'✓',released:'·',call:'☎'};
   const rows=roles.map(role=>`<tr><td class="role">${esc(role)}</td>${state.sessions.map(s=>{ const sl=s.slots.find(x=>x.role===role); if(!sl) return '<td><span class="cell na"></span></td>';
     const reqs=requestsFor(s.id,role);
@@ -531,7 +557,8 @@ function renderRoster(){
   return `<p class="muted small" style="margin-bottom:10px">Everything starts here. Tap a cell to see who could do it, text a few people, and confirm one. Tap a going count to see who said they're coming.</p>
     <div class="gridwrap"><table class="roster"><thead><tr><th></th>${head}</tr></thead><tbody>${rows}</tbody></table></div>
     <div class="legend" style="margin-top:10px"><span><span class="pill open">Red</span> open, nobody asked</span><span><span class="pill req">Yellow</span> someone wants it or has been texted (✓ yes · … waiting · ✗ no)</span><span><span class="pill ok">Green</span> confirmed by admin</span></div>
-    <div class="btnrow" style="margin-top:10px">${state.sessions.map(s=>{const n=s.slots.filter(x=>x.assigned&&person(x.assigned).phone&&!x.reminded).length; return `<button class="btn sm" data-action="reminders" data-sid="${s.id}" ${n?'':'disabled'}>Remind everyone on ${esc(s.label)} (${n})</button>`;}).join('')}</div>`;
+    <div class="btnrow" style="margin-top:10px">${state.sessions.map(s=>{const n=s.slots.filter(x=>x.assigned&&person(x.assigned).phone&&!x.reminded).length; return `<button class="btn sm" data-action="reminders" data-sid="${s.id}" ${n?'':'disabled'}>Remind everyone on ${esc(s.label)} (${n})</button>`;}).join('')}</div>
+    ${(()=>{const f=fairness(); return `<div class="fair"><div class="eyebrow">Last 90 days, at a glance</div><div class="fairgrid"><div><b>${f.unique}</b><span>people did a varo</span></div><div><b>${f.topShare}%</b><span>done by the top 5</span></div><div><b>${f.women}%</b><span>by women</span></div><div><b>${f.young}</b><span>by someone under 30</span></div></div><p class="tiny muted" style="margin-top:6px">Top 5: ${f.top.map(p=>esc(p.name.split(' ')[0])+' '+p.count90).join(' · ')}. Numbers to glance at, not rules. The admin still picks.</p></div>`;})()}`;
 }
 function renderSessionPanel(){
   const s=session(ui.sessionPanel);
@@ -541,18 +568,25 @@ function renderSessionPanel(){
   return `<div class="overlay" data-action="closeSession"><div class="panel" data-stop="1">
     <div class="ph"><div class="grow"><div class="eyebrow">${esc(s.template)} · ${esc(s.time)}</div><h2>${esc(s.label)}</h2></div><button class="btn sm" data-action="closeSession">Close</button></div>
     <p class="small muted">People tapped this on their own phones. Nobody was texted to ask.</p>
+    ${balance(s.id)?`<div class="note warn" style="margin-top:8px">Balance so far: ${esc(balance(s.id))}.</div>`:''}
+    <div class="btnrow" style="margin-top:8px"><button class="chip ${s.dayOf?'on':''}" data-action="dayof" data-sid="${s.id}">Day-of check: ${s.dayOf?'on':'off'}</button><span class="tiny muted">The one scheduled message: a "still good?" to confirmed people the morning of. You switch it per day.</span></div>
     <div class="sect"><div class="eyebrow">Said going (${yes.length})</div>${yes.map(row).join('')||'<p class="muted small">Nobody yet.</p>'}</div>
     <div class="sect"><div class="eyebrow">Usually come on a ${esc(s.dow)}, haven't said (${lik.length})</div>${lik.map(row).join('')||'<p class="muted small">Nobody.</p>'}</div>
     <div class="sect"><div class="eyebrow">Not coming or not sure (${no.length})</div>${no.map(row).join('')||'<p class="muted small">Nobody.</p>'}</div>
   </div></div>`;
 }
 function renderPeople(){
-  const rows=state.people.map(p=>`<div class="row"><div class="grow"><div><strong>${esc(p.name)}</strong> <span class="muted small">${p.g} · ${p.age}${p.phone?'':' · no phone'}${p.phone&&HOUSEHOLDS[p.phone].includes('+')?' · shared phone':''}</span></div>
+  const F={all:['Everyone',()=>true], overdue:['Overdue 8+ weeks',p=>!p.away&&overdueRoles(p).length>0], never:['Never asked',p=>p.count90+p.declines+p.noreply===0],
+    first:['First-timers waiting',p=>state.requests.some(r=>r.pid===p.id&&r.status==='open'&&p.last[r.role]==null)], flaky:['Often no or no reply',p=>p.noreply+p.declines>=2], away:['Away',p=>!!p.away]};
+  if(!F[ui.peopleFilter]) ui.peopleFilter='all';
+  const chips=`<div class="chips filters">${Object.entries(F).map(([k,[l,fn]])=>`<button class="chip ${ui.peopleFilter===k?'on':''}" data-action="peopleFilter" data-f="${k}">${l} <span class="num">${state.people.filter(fn).length}</span></button>`).join('')}</div>`;
+  const rows=state.people.filter(F[ui.peopleFilter][1]).map(p=>`<div class="row"><div class="grow"><div><strong>${esc(p.name)}</strong> <span class="muted small">${p.g} · ${p.age}${p.phone?'':' · no phone'}${p.phone&&HOUSEHOLDS[p.phone].includes('+')?' · shared phone':''}</span></div>
     <div class="small">Does: ${esc(p.can.join(', ')||'—')}</div>
-    <div class="facts"><span>${p.count90} in 90d</span><span>${p.declines} declines</span><span>${p.noreply} no-reply</span><span>${p.noshows} no-shows</span>${p.credit?`<span>${p.credit} said yes, not used</span>`:''}${p.away?`<span style="color:var(--danger)">${esc(p.away)}</span>`:''}</div>
+    ${overdueRoles(p).length?`<div class="small" style="color:var(--warn)">Overdue: ${esc(overdueRoles(p).join(', '))}</div>`:''}
+    <div class="facts"><span>${esc(yesWords(p))}</span><span>${p.count90} in 90d</span><span>${p.declines} declines</span><span>${p.noreply} no-reply</span><span>${p.noshows} no-shows</span>${p.credit?`<span>${p.credit} said yes, not used</span>`:''}${p.away?`<span style="color:var(--danger)">${esc(p.away)}</span>`:''}</div>
     </div>
     <button class="btn sm" data-action="openPerson" data-pid="${p.id}">Open</button></div>`).join('');
-  return `<div class="note">Declines, no-shows and no-replies are visible only on this desk. Volunteers never see them.</div><div style="margin-top:8px">${rows}</div>`;
+  return `<div class="note">Declines, no-shows and no-replies are visible only on this desk. Volunteers never see them.</div>${chips}<div style="margin-top:4px">${rows||'<p class="muted small">Nobody matches.</p>'}</div>`;
 }
 function renderTexts(){
   const out=state.texts.filter(t=>t.dir==='out'); const n=out.length;
@@ -610,9 +644,13 @@ function renderSlotPanel(){
       <p class="tiny muted" style="margin:4px 0 8px">Edit freely. {first} becomes each person's first name. ${c.target?`A YES will show up on <strong>${esc(c.target.role)} · ${esc(session(c.target.sid).label)}</strong>.`:'No ask is recorded. It is just a message.'}</p>
       <div class="btnrow"><button class="btn primary" data-action="sendCompose">Send ${c.pids.length} text${c.pids.length===1?'':'s'}</button><button class="btn" data-action="cancelCompose">Cancel</button></div></div>`; }
   const canAsk=!sl.assigned&&sel.length&&!ui.compose;
+  const sugg=sl.assigned?[]:suggestions(sid,role);
+  const suggBlock=sugg.length?`<div class="sect suggbox"><div class="eyebrow" style="color:var(--info)">Good people to ask</div><p class="tiny muted" style="margin-bottom:2px">Ranked from history and tonight's check-ins. Reasons shown so you can disagree.</p>
+    ${sugg.map(p=>`<div class="row">${p.phone?`<input type="checkbox" id="sug_${p.id}" data-check="${p.id}" ${ui.selected[p.id]?'checked':''} aria-label="select ${esc(p.name)}">`:'<span style="width:16px"></span>'}<div class="grow"><div><strong>${esc(p.name)}</strong> <span class="muted small">${p.g} · ${p.age}</span></div><div class="why">${reasons(p,sid,role).map(r=>`<span>${esc(r)}</span>`).join('')}</div></div>
+      <div class="btnrow" style="flex-direction:column;align-items:stretch;gap:4px">${reqs.includes(p.id)?`<button class="btn sm primary" data-action="assignAsk" data-sid="${sid}" data-role="${esc(role)}" data-pid="${p.id}">Confirm</button>`:''}${p.phone?`<button class="btn sm" data-action="textOne" data-sid="${sid}" data-role="${esc(role)}" data-pid="${p.id}">Text</button>`:`<button class="btn sm" data-action="assignAsk" data-sid="${sid}" data-role="${esc(role)}" data-pid="${p.id}">Assign (called)</button>`}</div></div>`).join('')}</div>`:'';
   return `<div class="overlay" data-action="closePanel"><div class="panel" data-stop="1">
     <div class="ph"><div class="grow"><div class="eyebrow">${esc(s.label)} · ${esc(s.time)} · ${esc(s.template)}</div><h2>${esc(role)}</h2></div><button class="btn sm" data-action="closePanel">Close</button></div>
-    ${top}${askBlock}${releaseBlock}
+    ${top}${askBlock}${releaseBlock}${suggBlock}
     ${!sl.assigned?`<div style="margin-top:12px;position:sticky;top:0;background:var(--surface);padding:6px 0;z-index:1;display:grid;gap:8px"><input class="searchbox" id="slotsearch" data-search="1" placeholder="Search any name…" value="${esc(ui.search)}" autocomplete="off"><div class="btnrow"><button class="btn primary" data-action="compose" data-sid="${sid}" data-role="${esc(role)}" ${canAsk?'':'disabled'}>Text selected (${sel.length})</button><span class="small muted">Tick people, then text them all at once.</span></div></div>`:''}
     ${compose}
     ${sections.map(([t,arr])=>`<div class="sect"><div class="eyebrow">${t} (${arr.length})</div>${arr.map(p=>personRow(p,true)).join('')||'<p class="muted small">Nobody.</p>'}</div>`).join('')}
@@ -677,7 +715,7 @@ function renderRail(){
   const log=state.log.map(e=>`<div class="ev"><span class="k ${e.kind}">${e.kind==='vol'?'volunteer':e.kind==='text'?'text sent':e.kind}</span><span>${esc(e.text)} <span class="muted at">${e.at}</span></span></div>`).join('');
   return `<div class="card"><div class="hd"><h3>Try a story</h3><span class="muted small">Press Play on each step, or skip these and click around.</span></div>${scen}</div>
     <div class="card"><div class="hd"><h3>What just happened</h3></div><div class="bd log">${log}</div></div>
-    <div class="card"><div class="bd small muted"><strong style="color:var(--fg)">Ground rules this demo follows.</strong> The admin approves every assignment. The app never sends a text on its own. Volunteers check in for a day and request open varos; the admin sees it and decides whom to confirm or text. Volunteers see only open, full, and their own. Declines, no-shows and notes stay on the admin desk.</div></div>`;
+    <div class="card"><div class="bd small muted"><strong style="color:var(--fg)">Ground rules this demo follows.</strong> The admin approves every assignment. The app never sends a text on its own. Volunteers check in for a day and request open varos; the admin sees it and decides whom to confirm or text. Volunteers see only open, full, and their own. Declines, no-shows and notes stay on the admin desk. The one scheduled message is a day-of "still good?" check to people already confirmed, and the admin switches it per day.</div></div>`;
 }
 
 // ---------- events ----------
@@ -710,6 +748,8 @@ document.getElementById('app').addEventListener('click',e=>{
     case 'noreply': markNoReply(d.sid,d.role); blip('no'); break;
     case 'reminders': sendReminders(d.sid); flyPlane(rect,'[data-tab="texts"]'); break;
     case 'declineReq': declineRequest(d.rid); break;
+    case 'peopleFilter': ui.peopleFilter=d.f; blip('tap'); break;
+    case 'dayof': { const s=session(d.sid); s.dayOf=!s.dayOf; blip('tap'); logEv('admin',`Day-of check ${s.dayOf?'on':'off'} for ${s.label}.`); break; }
     case 'att': setAttendance(d.sid,d.pid,d.val); break;
     case 'ican': addRequest(d.pid,'slot',d.role,d.sid,''); toast('Requested. The admin will confirm. No text goes out.'); break;
     case 'submitReq': { const role=document.getElementById('req_role').value; addRequest(d.pid,'standing',role,null,''); toast('Request sent to the admin'); break; }
