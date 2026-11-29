@@ -14,3 +14,7 @@ Ground rules the demo follows:
 ## Run locally
 
 Open `index.html` in a browser, or `npx serve .`
+
+## Design doc
+
+The product and technical design (principles, flows, data model, messaging over WhatsApp, admin intelligence, open questions) is in [DESIGN.md](DESIGN.md).
