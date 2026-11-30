@@ -1,0 +1,9 @@
+{
+  "name": "varo-aunty",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "templates": "node scripts/create-templates.js",
+    "test": "node scripts/test.js"
+  }
+}

@@ -18,3 +18,31 @@ Open `index.html` in a browser, or `npx serve .`
 ## Design doc
 
 The product and technical design (principles, flows, data model, messaging over WhatsApp, admin intelligence, open questions) is in [DESIGN.md](DESIGN.md).
+
+## WhatsApp backend (sandbox phase)
+
+Serverless functions on Vercel, no dependencies. Nothing here sends on a schedule; the admin triggers every message.
+
+- `api/whatsapp.js` Twilio inbound webhook. Validates the Twilio signature, parses the text with `lib/grammar.js`, answers with `lib/replies.js`. Button taps on an ask are recognised and recorded.
+- `api/send.js` Admin-only. Sends one ask (Yes / No buttons) to one person. Needs the `x-admin-secret` header.
+- `scripts/create-templates.js` Creates the `varo_ask` quick-reply template in Twilio once and prints its SID.
+- `scripts/test.js` Offline tests. Run with `npm test`.
+- `lib/data.js` Placeholder open slots until there is a database.
+
+Environment variables (set in Vercel):
+
+| Name | What |
+|---|---|
+| `TWILIO_ACCOUNT_SID` | From the Twilio console home |
+| `TWILIO_AUTH_TOKEN` | Same place. Secret. |
+| `TWILIO_WHATSAPP_FROM` | `whatsapp:+14155238886` for the sandbox, your number later |
+| `ADMIN_SECRET` | Any long random string; required by `/api/send` |
+| `TWILIO_ASK_CONTENT_SID` | Optional. Output of `npm run templates`. Without it, asks go as plain text. |
+
+Sandbox wiring: Twilio console, Messaging, Try it out, Send a WhatsApp message, Sandbox settings. Set "When a message comes in" to `https://varo-aunty.vercel.app/api/whatsapp` (POST). Join the sandbox from your phone with the code shown there, then text it `free fri`.
+
+Send a test ask from your terminal:
+
+```bash
+curl -X POST https://varo-aunty.vercel.app/api/send -H "content-type: application/json" -H "x-admin-secret: $ADMIN_SECRET" -d '{"to":"+1XXXXXXXXXX","name":"Alim","role":"First dua","day":"Fri 5 Dec"}'
+```
