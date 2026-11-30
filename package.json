@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "templates": "node scripts/create-templates.js",
-    "test": "node scripts/test.js"
+    "test": "node scripts/test.js",
+    "chat": "node scripts/chat.js"
   }
 }

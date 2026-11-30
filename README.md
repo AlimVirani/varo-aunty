@@ -39,7 +39,9 @@ Environment variables (set in Vercel):
 | `ADMIN_SECRET` | Any long random string; required by `/api/send` |
 | `TWILIO_ASK_CONTENT_SID` | Optional. Output of `npm run templates`. Without it, asks go as plain text. |
 
-Sandbox wiring: Twilio console, Messaging, Try it out, Send a WhatsApp message, Sandbox settings. Set "When a message comes in" to `https://varo-aunty.vercel.app/api/whatsapp` (POST). Join the sandbox from your phone with the code shown there, then text it `free fri`.
+Try it locally without Twilio: `npm run chat`. Type what a volunteer would text; type `ask Name|Role|Day` to simulate the admin sending an ask, then `yes` or `no`.
+
+Live wiring: on the WhatsApp sender's configuration page in Twilio (Messaging, Senders, WhatsApp senders, or the Sandbox if your account still has it), set "When a message comes in" to `https://varo-aunty.vercel.app/api/whatsapp` (POST).
 
 Send a test ask from your terminal:
 
