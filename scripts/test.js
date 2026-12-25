@@ -121,6 +121,7 @@ assert.match(askText({ name: 'A', role: 'Ginan', day: 'Fri 9 Jan', time: '7:30 P
   await m.createProfile(Q, 'Zahra K');
   assert.equal((await t('coming fri')).event, 'ask_who');
   assert.match((await t('zahra')).text, /Zahra K is coming Fri/);
+  assert.match((await t('my varos')).text, /Zahra K:/); // still about Zahra
   assert.match((await t('nadia coming fri')).text, /Nadia K is coming/);
   assert.match((await t('my varos nadia')).text, /Nadia K: Requested: Second dua Thu 8 Jan; Ginan Fri 9 Jan\. Wants soon: Ginan/);
   const [n, z] = m._state.profiles;
