@@ -32,7 +32,7 @@
 
     async function load() {
       try { D = await api('/api/admin?action=all'); render(); }
-      catch (e) { if (e.status === 401) location.href = '/login/'; else if (e.status === 403) location.href = '/me/'; else toast(e.message, true); }
+      catch (e) { if (e.status === 401) location.href = '/'; else if (e.status === 403) location.href = '/me/'; else toast(e.message, true); }
     }
     const run = (btn, fn, ok = 'Saved') => act(btn, async () => { const r = await fn(); await load(); return r; }, ok);
 

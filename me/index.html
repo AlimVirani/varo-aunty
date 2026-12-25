@@ -26,7 +26,7 @@
         view = await api(`/api/me?action=view&profile=${profileId}`);
         render();
       } catch (e) {
-        if (e.status === 401) location.href = '/login/'; else toast(e.message, true);
+        if (e.status === 401) location.href = '/'; else toast(e.message, true);
       }
     }
 

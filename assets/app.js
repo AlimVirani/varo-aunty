@@ -54,7 +54,7 @@ export function toast(msg, err = false) {
 export async function act(btn, fn, ok) {
   if (btn) btn.disabled = true;
   try { const r = await fn(); if (ok) toast(typeof ok === 'function' ? ok(r) : ok); return r; }
-  catch (e) { if (e.status === 401) location.href = '/login/'; else toast(e.message, true); }
+  catch (e) { if (e.status === 401) location.href = '/'; else toast(e.message, true); }
   finally { if (btn) btn.disabled = false; }
 }
 

@@ -4,31 +4,94 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Varo Aunty</title>
-  <meta name="description" content="Text JOIN to (737) 263-1065 to volunteer for varos.">
+  <meta name="description" content="Log in to see and sign up for varos.">
   <meta name="theme-color" content="#FF7A1A">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Righteous&family=Nunito:wght@400;600;700;800&display=swap">
   <link rel="stylesheet" href="/assets/site.css">
   <style>
     body{min-height:100vh;display:flex;flex-direction:column}
-    .solo{flex:1;display:grid;place-content:center;text-align:center;padding:40px 20px}
-    .solo h1{font-size:clamp(1.6rem,5vw,2.4rem);margin:0}
-    .solo .num{font:clamp(2.6rem,10vw,4.6rem)/1.1 var(--display);margin:.15em 0 .6em}
-    .solo .num a{text-decoration:none}
-    .fine{font-size:12px;color:var(--muted);max-width:26em;margin:0 auto}
-    .corner{position:absolute;top:16px;right:20px;font-weight:700}
+    main{flex:1;display:grid;place-content:center;padding:30px 0}
+    .box{width:min(380px,90vw)}
+    .box h1{text-align:center;margin-bottom:14px}
+    .box input{font-size:18px}
+    .box .btn{width:100%;margin-top:12px;justify-content:center}
+    .num{font:2rem/1.2 var(--display);text-align:center;margin:.3em 0}
+    .num a{text-decoration:none}
+    .fine{font-size:12px;color:var(--muted);text-align:center;margin-top:14px}
+    .center{text-align:center}
   </style>
 </head>
 <body>
-  <a class="corner" href="/login/" id="login-link">Log in</a>
-  <main class="solo">
-    <h1>Text JOIN to</h1>
-    <p class="num"><a href="sms:+17372631065?&body=JOIN">(737) 263-1065</a></p>
-    <p class="fine">Msg frequency varies. Msg &amp; data rates may apply. Reply STOP to opt out, HELP for help.<br><a href="/terms/">Terms</a> · <a href="/privacy/">Privacy</a></p>
+  <div id="banner"></div>
+  <main>
+    <div class="box">
+      <h1>Varo Aunty</h1>
+
+      <form id="s-phone" class="card">
+        <label for="phone">Phone</label>
+        <input id="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="(512) 555-0123" required autofocus>
+        <button class="btn primary" type="submit">Send code</button>
+      </form>
+
+      <form id="s-code" class="card" hidden>
+        <label for="code" id="code-label">Code</label>
+        <input id="code" inputmode="numeric" autocomplete="one-time-code" required>
+        <p id="code-hint" class="small muted"></p>
+        <button class="btn primary" type="submit">Log in</button>
+        <p class="center small"><a href="#" id="back">Different number</a></p>
+      </form>
+
+      <form id="s-name" class="card" hidden>
+        <label for="name">Your name</label>
+        <input id="name" autocomplete="name" required>
+        <button class="btn primary" type="submit">Continue</button>
+      </form>
+
+      <div id="s-join" class="card" hidden>
+        <p class="center" style="margin:0">Not signed up yet. Text <b>JOIN</b> to</p>
+        <p class="num"><a href="sms:+17372631065?&body=JOIN">(737) 263-1065</a></p>
+        <p class="center small muted" style="margin:0">Then come back and log in.</p>
+        <button class="btn" type="button" id="join-back">Back</button>
+      </div>
+
+      <p class="fine">New? Text JOIN to (737) 263-1065. Msg &amp; data rates may apply. STOP to opt out.<br><a href="/terms/">Terms</a> · <a href="/privacy/">Privacy</a></p>
+    </div>
   </main>
+
   <script type="module">
-    import { api } from '/assets/app.js';
-    api('/api/auth?action=me').then(m => { const a = document.getElementById('login-link'); a.textContent = m.isAdmin ? 'Admin' : 'My varos'; a.href = m.isAdmin ? '/admin/' : '/me/'; }).catch(() => {});
+    import { api, $, mount, toast, testBanner } from '/assets/app.js';
+    const go = isAdmin => { location.href = isAdmin ? '/admin/' : '/me/'; };
+    const show = id => { for (const s of ['s-phone', 's-code', 's-name', 's-join']) $('#' + s).hidden = s !== id; const f = $('#' + id + ' input'); if (f) f.focus(); };
+    const busy = async (form, fn) => { const b = form.querySelector('button[type=submit]'); b.disabled = true; try { await fn(); } catch (e) { toast(e.message, true); } finally { b.disabled = false; } };
+
+    api('/api/auth?action=me').then(m => go(m.isAdmin)).catch(() => {});
+    api('/api/auth?action=status').then(s => mount('#banner', testBanner(s.mode))).catch(() => {});
+
+    let phone = '';
+    $('#s-phone').addEventListener('submit', e => { e.preventDefault(); phone = $('#phone').value; busy(e.target, async () => {
+      let r;
+      try { r = await api('/api/auth?action=start', { method: 'POST', body: { phone } }); }
+      catch (err) { if (err.status === 404) return show('s-join'); throw err; }
+      $('#code').value = ''; $('#code').type = 'text'; $('#code-label').textContent = 'Code';
+      if (r.sent) $('#code-hint').textContent = 'Texted to you.';
+      else if (r.adminPasscode) { $('#code-label').textContent = 'Admin passcode'; $('#code').type = 'password'; $('#code-hint').textContent = 'Test mode.'; }
+      else $('#code-hint').textContent = `Test mode: your code is ${r.testCode}.`;
+      show('s-code');
+    }); });
+
+    $('#s-code').addEventListener('submit', e => { e.preventDefault(); busy(e.target, async () => {
+      const r = await api('/api/auth?action=verify', { method: 'POST', body: { phone, code: $('#code').value } });
+      r.needsName ? show('s-name') : go(r.isAdmin);
+    }); });
+
+    $('#s-name').addEventListener('submit', e => { e.preventDefault(); busy(e.target, async () => {
+      await api('/api/auth?action=name', { method: 'POST', body: { name: $('#name').value } });
+      go(false);
+    }); });
+
+    $('#back').addEventListener('click', e => { e.preventDefault(); show('s-phone'); });
+    $('#join-back').addEventListener('click', () => show('s-phone'));
   </script>
 </body>
 </html>

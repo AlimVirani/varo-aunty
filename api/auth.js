@@ -1,7 +1,7 @@
 // Login. GET ?action=status|me   POST ?action=start|verify|bootstrap|logout
 import { route, HttpError, normalizePhone, safeEqual } from '../lib/http.js';
 import { sb, eq } from '../lib/sb.js';
-import { requireUser, setSession, clearSession, hashCode, newCode } from '../lib/auth.js';
+import { requireUser, sessionPhone, setSession, clearSession, hashCode, newCode } from '../lib/auth.js';
 import { messagingMode, sendText, texts } from '../lib/messaging.js';
 
 // Test mode only: a fake volunteer anyone can log in as, with a fixed code.
@@ -25,12 +25,14 @@ export default route({
   'POST start': async ({ body }) => {
     const phone = normalizePhone(body.phone);
     if (!phone) throw new HttpError(400, 'Enter a US mobile number.');
-    if (isTestLogin(phone) && !(await sb.select('profiles', { phone: eq(phone) })).length) {
-      if (!(await sb.one('people', { phone: eq(phone) }))) await sb.insert('people', { phone, status: 'subscribed', subscribed_at: new Date().toISOString() });
-      await sb.insert('profiles', { phone, name: 'Test User', can: ['First dua', 'Tasbih', 'Ginan'] });
+    if (isTestLogin(phone) && !(await sb.one('people', { phone: eq(phone) }))) {
+      await sb.insert('people', { phone, status: 'subscribed', subscribed_at: new Date().toISOString() });
     }
     const profiles = await sb.select('profiles', { phone: eq(phone), active: 'eq.true' });
-    if (!profiles.length) throw new HttpError(404, "We don't have that number yet. Text JOIN to (737) 263-1065, or ask the admin to add you.");
+    // No profile yet is fine if they've texted JOIN: they name themselves after logging in.
+    if (!profiles.length && (await sb.one('people', { phone: eq(phone) }))?.status !== 'subscribed') {
+      throw new HttpError(404, 'Text JOIN first.');
+    }
 
     const isAdmin = profiles.some(p => p.is_admin);
     const code = isTestLogin(phone) && !isAdmin ? TEST_CODE : newCode();
@@ -65,7 +67,18 @@ export default route({
     }
     await sb.remove('login_codes', { phone: eq(phone) });
     setSession(res, phone);
-    return { ok: true, isAdmin };
+    return { ok: true, isAdmin, needsName: !profiles.length };
+  },
+
+  // First login after texting JOIN: they tell us their name.
+  'POST name': async ({ req, body }) => {
+    const phone = sessionPhone(req);
+    const name = String(body.name || '').trim().slice(0, 60);
+    if (!name) throw new HttpError(400, 'Enter your name.');
+    if ((await sb.select('profiles', { phone: eq(phone) })).length) throw new HttpError(409, 'Already set up.');
+    if ((await sb.one('people', { phone: eq(phone) }))?.status !== 'subscribed') throw new HttpError(403, 'Text JOIN first.');
+    await sb.insert('profiles', { phone, name });
+    return { ok: true };
   },
 
   // First admin only: works while no admin exists, and needs the admin passcode.
