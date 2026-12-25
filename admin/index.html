@@ -242,9 +242,9 @@
           D.messages.length ? h('div', { style: 'overflow-x:auto' }, h('table', {},
             h('thead', {}, h('tr', {}, ['When', '', 'Phone', 'Message', 'Status'].map(t => h('th', {}, t)))),
             h('tbody', {}, D.messages.map(m => h('tr', {},
-              h('td', { class: 'small mono' }, new Date(m.at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })),
+              h('td', { class: 'small mono', style: 'white-space:nowrap' }, new Date(m.at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })),
               h('td', {}, h('span', { class: 'chip ' + (m.direction === 'in' ? 'info' : 'full') }, m.direction === 'in' ? 'In' : 'Out')),
-              h('td', { class: 'small' }, h('span', { class: 'mono' }, formatPhone(m.phone)), h('div', { class: 'muted' }, names(m.phone))),
+              h('td', { class: 'small', style: 'white-space:nowrap' }, h('span', { class: 'mono' }, formatPhone(m.phone)), h('div', { class: 'muted' }, names(m.phone))),
               h('td', { class: 'small' }, m.body),
               h('td', { class: 'small muted' }, [m.status, m.kind].filter(Boolean).join(' · '))))))) : h('div', { class: 'empty' }, 'No messages yet.')),
       ];
@@ -273,6 +273,7 @@
       ];
     }
 
+    addEventListener('hashchange', () => { const k = location.hash.slice(1) || 'days'; if (k !== tab && D) { tab = k; render(); } });
     load();
   </script>
 </body>
