@@ -94,3 +94,36 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:8px 22px;justify-content:space-betw
 /* role rows (volunteer) */
 .role{display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:50px;border-top:1.5px dashed var(--line)}
 .role:first-child{border-top:0}
+
+.pick.yes[aria-pressed=true]{background:var(--ok)} .pick.no[aria-pressed=true]{background:var(--cherry)}
+.chip.bad{background:var(--cherry);color:#fff}
+.warn{background:var(--cherry-soft);border:2px solid var(--cherry);border-radius:10px;padding:7px 11px;font-weight:700;margin:8px 0;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.warn.soft{background:var(--mustard-soft);border-color:var(--mustard)}
+.sub{font-weight:800;margin:14px 0 2px}
+/* calendar (admin) */
+.gridwrap{overflow-x:auto;margin:14px -4px;padding:4px}
+.cal{border-collapse:separate;border-spacing:7px;width:auto;min-width:100%}
+.cal th{border:0;padding:2px;font:inherit;text-transform:none;letter-spacing:0;color:var(--ink);text-align:center;vertical-align:bottom}
+.cal td{border:0;padding:0}
+.cal .rolename{position:sticky;left:0;z-index:2;background:var(--paper);font-weight:800;padding-right:8px;white-space:nowrap;vertical-align:middle}
+.dayhead{font:400 16px/1.2 var(--display);background:none;border:0;color:var(--ink);cursor:pointer;padding:4px;width:100%}
+.dayhead small{display:block;font:700 12px/1.35 var(--body);color:var(--muted)} .dayhead:hover{text-decoration:underline}
+.cell{display:block;width:100%;min-width:128px;min-height:62px;text-align:left;font:800 13.5px/1.25 var(--body);color:var(--ink);border:2px solid var(--ink);border-radius:12px;padding:8px 10px;cursor:pointer;background:var(--cherry-soft)}
+.cell small{display:block;font-weight:600;font-size:12px;margin-top:2px}
+.cell.asked{background:var(--mustard-soft)} .cell.mine{background:var(--ok-soft)} .cell.clash{border-color:var(--cherry);box-shadow:inset 0 0 0 2px var(--cherry)}
+.cell.clash small{color:var(--cherry);font-weight:800} .cell:hover{box-shadow:var(--hard-sm)} .cell.clash:hover{box-shadow:inset 0 0 0 2px var(--cherry),var(--hard-sm)}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:10px;margin-top:8px}
+.stats b{display:block;font:400 26px/1.1 var(--display)} .stats span{font-size:12.5px;color:var(--muted)}
+/* side panel */
+.overlay{position:fixed;inset:0;background:rgba(29,34,48,.45);z-index:20;display:flex;justify-content:flex-end}
+.panel{background:var(--surface);width:min(580px,100vw);height:100%;overflow-y:auto;padding:18px 20px 60px;border-left:3px solid var(--ink)}
+.panel .slot{grid-template-columns:1fr;border:0;padding:6px 0}
+#toast{z-index:40}
+/* /sms phone */
+.phone{width:min(390px,94vw);margin:22px auto 0;border:3px solid var(--ink);border-radius:36px;background:var(--surface);box-shadow:var(--hard);overflow:hidden;display:flex;flex-direction:column;height:min(620px,72vh)}
+.phone header{padding:14px;text-align:center;border-bottom:2px solid var(--line);font-weight:800} .phone header small{display:block;font-weight:600;color:var(--muted)}
+.thread{flex:1;overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:8px}
+.bub{max-width:80%;padding:9px 13px;border-radius:18px;background:var(--surface-2);align-self:flex-start;white-space:pre-wrap;overflow-wrap:anywhere}
+.bub.me{background:var(--teal);color:#fff;align-self:flex-end}
+.phone form{display:flex;gap:8px;padding:10px;border-top:2px solid var(--line)} .phone form input{flex:1;min-width:0;border-radius:999px}
+.quick{width:min(560px,94vw);margin:14px auto}

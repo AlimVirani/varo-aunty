@@ -3,15 +3,16 @@ import { route, HttpError, normalizePhone, safeEqual } from '../lib/http.js';
 import { sb, eq } from '../lib/sb.js';
 import { requireUser, sessionPhone, setSession, clearSession, hashCode, newCode } from '../lib/auth.js';
 import { messagingMode, sendText, texts } from '../lib/messaging.js';
+import { TEST_CODE, TEST_ADMIN, isTestPhone, ensureTestAccount } from '../lib/testmode.js';
 
-// Test mode only: a fake volunteer anyone can log in as, with a fixed code.
-const TEST_PHONE = '+15555555555', TEST_CODE = '123456';
-const isTestLogin = phone => messagingMode() === 'stub' && phone === TEST_PHONE;
+// Test mode only: Test User and Test Admin log in with a fixed code.
+const isTestLogin = phone => messagingMode() === 'stub' && isTestPhone(phone);
 
 const publicProfile = ({ notes, ...p }) => p; // admin notes never go to the volunteer
 
+// Test Admin doesn't count, so /setup/ still works for the real first admin.
 async function adminCount() {
-  return (await sb.select('profiles', { select: 'id', is_admin: 'eq.true', active: 'eq.true' })).length;
+  return (await sb.select('profiles', { select: 'id', is_admin: 'eq.true', active: 'eq.true', phone: `neq.${TEST_ADMIN}` })).length;
 }
 
 export default route({
@@ -25,9 +26,7 @@ export default route({
   'POST start': async ({ body }) => {
     const phone = normalizePhone(body.phone);
     if (!phone) throw new HttpError(400, 'Enter a US mobile number.');
-    if (isTestLogin(phone) && !(await sb.one('people', { phone: eq(phone) }))) {
-      await sb.insert('people', { phone, status: 'subscribed', subscribed_at: new Date().toISOString() });
-    }
+    if (isTestLogin(phone)) await ensureTestAccount(phone);
     const profiles = await sb.select('profiles', { phone: eq(phone), active: 'eq.true' });
     // No profile yet is fine if they've texted JOIN: they name themselves after logging in.
     if (!profiles.length && (await sb.one('people', { phone: eq(phone) }))?.status !== 'subscribed') {
@@ -35,11 +34,11 @@ export default route({
     }
 
     const isAdmin = profiles.some(p => p.is_admin);
-    const code = isTestLogin(phone) && !isAdmin ? TEST_CODE : newCode();
+    const code = isTestLogin(phone) ? TEST_CODE : newCode();
     await sb.upsert('login_codes', { phone, code_hash: hashCode(phone, code), expires_at: new Date(Date.now() + 10 * 60e3).toISOString(), attempts: 0 }, 'phone');
 
     // Test mode: admins use the admin passcode. Everyone else's code lands in the admin's message log, never on screen.
-    if (messagingMode() === 'stub' && isAdmin) return { sent: false, adminPasscode: true };
+    if (messagingMode() === 'stub' && isAdmin && !isTestLogin(phone)) return { sent: false, adminPasscode: true };
     if (!isTestLogin(phone)) await sendText({ phone, body: texts.login(code), kind: 'login', requireConsent: false });
     return { sent: messagingMode() === 'live' };
   },
@@ -54,7 +53,7 @@ export default route({
 
     const profiles = await sb.select('profiles', { phone: eq(phone), active: 'eq.true' });
     const isAdmin = profiles.some(p => p.is_admin);
-    const ok = (messagingMode() === 'stub' && isAdmin)
+    const ok = (messagingMode() === 'stub' && isAdmin && !isTestLogin(phone))
       ? Boolean(process.env.ADMIN_SECRET) && safeEqual(code, process.env.ADMIN_SECRET)
       : safeEqual(hashCode(phone, code), row.code_hash);
 

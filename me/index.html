@@ -16,7 +16,7 @@
   <script type="module">
     import { api, h, mount, act, toast, topbar } from '/assets/app.js';
 
-    let me, view, profileId = localStorage.getItem('va_profile');
+    let me, view, more = false, profileId = localStorage.getItem('va_profile');
 
     async function load() {
       try {
@@ -33,6 +33,7 @@
 
     function render() {
       mount('#top', topbar(
+        view.sim ? h('a', { class: 'btn teal sm', href: '/sms/' }, 'Texts') : null,
         me.isAdmin ? h('a', { class: 'btn teal sm', href: '/admin/' }, 'Admin') : null,
         h('button', { class: 'btn sm', onclick: async () => { await api('/api/auth?action=logout', { method: 'POST' }); location.href = '/'; } }, 'Log out')));
 
@@ -56,30 +57,35 @@
           h('h3', {}, 'Your varos'),
           mine.map(({ s, r }) => h('div', { class: 'role' }, h('b', {}, r.role), h('span', {}, [s.label, s.time].filter(Boolean).join(' · '))))) : null,
 
-        h('h2', { style: 'margin-top:26px' }, 'Request a varo'),
-        h('div', { class: 'card' }, h('h3', {}, 'Any day soon'),
-          picks(view.profile.want, (want, btn) => { view.profile.want = want; save(btn, { want }); })),
-        view.sessions.map(sessionCard),
+        aboutCard(),
 
-        aboutCard(), householdCard(),
+        h('h2', { style: 'margin-top:26px' }, 'Request a varo'),
+        view.sessions.length ? view.sessions.slice(0, more ? 99 : 4).map(sessionCard) : h('div', { class: 'empty' }, 'Nothing posted yet.'),
+        view.sessions.length > 4 && !more ? h('button', { class: 'btn', onclick: () => { more = true; render(); } }, 'More days') : null,
+
+        householdCard(),
       );
     }
 
     function sessionCard(s) {
-      const coming = (status) => h('button', {
-        class: 'pick', 'aria-pressed': String(s.coming === status),
+      const coming = status => h('button', {
+        class: 'pick ' + status, 'aria-pressed': String(s.coming === status),
         onclick: e => act(e.target, () => post('attend', { session_id: s.id, status: s.coming === status ? null : status }).then(load)),
       }, status === 'yes' ? 'Coming' : 'Not coming');
+      // Varos you can do stand out; the rest are still there to ask for.
+      const can = role => view.profile.can.includes(/^(first|second) dua$/i.test(role) ? 'Dua' : role);
       return h('div', { class: 'card' },
         h('div', { class: 'row', style: 'justify-content:space-between;margin-bottom:8px' },
-          h('div', {}, h('h3', {}, /^\w+day$/i.test(s.title) ? s.label : `${s.label} · ${s.title}`), s.time ? h('span', { class: 'small muted' }, s.time) : null),
+          h('div', { class: 'row' }, h('div', {}, h('h3', {}, /^\w+day$/i.test(s.title) ? s.label : `${s.label} · ${s.title}`), s.time ? h('span', { class: 'small muted' }, s.time) : null),
+            s.away ? h('span', { class: 'chip bad' }, 'Away') : null),
           h('div', { class: 'row' }, coming('yes'), coming('no'))),
+        s.conflict ? h('div', { class: 'warn', role: 'alert' }, s.conflict) : null,
         h('div', {}, s.roles.map(r => h('div', { class: 'role' },
           h('b', { class: r.state === 'full' ? 'muted' : '' }, r.role),
           r.state === 'mine' ? h('span', { class: 'chip mine' }, 'Yours')
           : r.state === 'full' ? h('span', { class: 'muted' }, 'Filled')
           : r.requested ? h('span', { class: 'row' }, h('span', { class: 'chip asked' }, 'Requested'), h('button', { class: 'btn ghost sm', onclick: e => act(e.target, () => post('withdraw', { slot_id: r.slot_id }).then(load)) }, 'Undo'))
-          : h('button', { class: 'btn primary', onclick: e => act(e.target, () => post('request', { slot_id: r.slot_id }).then(load), 'Requested') }, 'Request')))));
+          : h('button', { class: 'btn' + (can(r.role) ? ' primary' : ''), onclick: e => act(e.target, () => post('request', { slot_id: r.slot_id }).then(load), 'Requested') }, 'Request')))));
     }
 
     let last = Promise.resolve(); // one save at a time, so quick taps land in order
@@ -96,11 +102,20 @@
     }
 
     function aboutCard() {
-      return h('section', { class: 'card', style: 'margin-top:26px' },
+      const p = view.profile, away = p.away_until && p.away_until >= view.today;
+      const from = h('input', { type: 'date', value: away ? p.away_from || '' : '', style: 'width:auto', 'aria-label': 'Away from' });
+      const to = h('input', { type: 'date', value: away ? p.away_until : '', style: 'width:auto', 'aria-label': 'Away to' });
+      const saveAway = (btn, a, b) => act(btn, () => post('update_profile', { away_from: a, away_until: b }).then(load), 'Saved');
+      // Saves once both ends are picked.
+      for (const i of [from, to]) i.addEventListener('change', () => { if (from.value && to.value) saveAway(null, from.value, to.value); });
+      return h('section', { class: 'card' },
         h('h3', {}, 'I can do'),
-        picks(view.profile.can || [], (can, btn) => { view.profile.can = can; save(btn, { can }); }),
-        h('label', { for: 'away' }, 'Away until'),
-        h('input', { id: 'away', type: 'date', value: view.profile.away_until || '', style: 'width:auto', onchange: e => save(null, { away_until: e.target.value || null }) }));
+        picks(p.can, (can, btn) => { p.can = can; save(btn, { can }); }),
+        h('h3', { style: 'margin-top:16px' }, 'I want to do soon'),
+        picks(p.want, (want, btn) => { p.want = want; save(btn, { want }); }),
+        h('h3', { style: 'margin:16px 0 6px' }, 'Away'),
+        h('div', { class: 'row' }, from, 'to', to,
+          away ? h('button', { class: 'btn danger sm', onclick: e => saveAway(e.target, null, null) }, 'Clear') : null));
     }
 
     function householdCard() {

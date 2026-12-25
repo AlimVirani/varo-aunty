@@ -26,6 +26,7 @@ const cases = [
   ['Ya Ali Madad', 'menu', null, null],
   ['', 'menu', null, null],
   ['tomorrow', 'free', 'Thu', null],
+  ['I want to do ginan soon', 'want', null, 'Ginan'],
   ['asdf qwerty', 'unknown', null, null],
 ];
 for (const [text, intent, day, role] of cases) {
@@ -100,6 +101,36 @@ assert.equal(mem._state.people.get(P).status, 'subscribed');
 assert.deepEqual(mem._state.consent.map(c => c.event), ['join', 'stop', 'start']);
 assert.equal(WELCOME, "Volunteer Coordination by Savja Holdings LLC: You're signed up for volunteer requests, confirmations and reminders. Message frequency varies. Msg & data rates may apply. Reply HELP for help or STOP to opt out. Terms: varosignup.org/terms Privacy: varosignup.org/privacy");
 assert.match(askText({ name: 'A', role: 'Ginan', day: 'Fri 9 Jan', time: '7:30 PM' }), /Ginan on Fri 9 Jan at 7:30 PM\? Reply YES or NO/);
+
+// The whole conversation, one shared phone
+{
+  const day = (id, date, label, roles) => ({ id, date, label, title: '', slots: roles.map(([role, who], i) => ({ id: id * 10 + i, session_id: id, role, assigned_profile_id: who || null })) });
+  const m = memoryDb({ sessions: [day(1, '2099-01-08', 'Thu 8 Jan', [['First dua', 99], ['Second dua'], ['Ginan', 99]]), day(2, '2099-01-09', 'Fri 9 Jan', [['Ginan'], ['Firman']])] }); setDb(m);
+  const Q = '+15125550333', t = async x => (await handleInbound(Q, x));
+  await t('JOIN');
+  assert.equal((await t('ginan fri')).event, 'ask_name');
+  assert.match((await t('Nadia K')).text, /Requested Ginan Fri 9 Jan for Nadia K/);
+  assert.equal(m._state.requests.length, 1);
+  assert.match((await t("what's free fri")).text, /Open Fri 9 Jan: Ginan and Firman/);
+  assert.match((await t('ginan thu')).text, /taken Thu 8 Jan/);
+  assert.match((await t('dua thu')).text, /Requested Second dua/);
+  assert.match((await t('first dua thu')).text, /taken/);
+  assert.match((await t('ginan')).text, /open Fri 9 Jan/);
+  assert.match((await t('I want to do ginan soon')).text, /wants Ginan soon/);
+  assert.match((await t('not coming fri')).text, /not coming Fri 9 Jan\. You had requested Ginan/);
+  await m.createProfile(Q, 'Zahra K');
+  assert.equal((await t('coming fri')).event, 'ask_who');
+  assert.match((await t('zahra')).text, /Zahra K is coming Fri/);
+  assert.match((await t('nadia coming fri')).text, /Nadia K is coming/);
+  assert.match((await t('my varos nadia')).text, /Nadia K: Requested: Second dua Thu 8 Jan; Ginan Fri 9 Jan\. Wants soon: Ginan/);
+  const [n, z] = m._state.profiles;
+  await m.createAsk({ phone: Q, name: 'Nadia K', profile_id: n.id, role: 'Firman', day: 'Fri 9 Jan' });
+  await m.createAsk({ phone: Q, name: 'Zahra K', profile_id: z.id, role: 'Ginan', day: 'Fri 9 Jan' });
+  assert.equal((await t('yes')).event, 'which_ask');
+  assert.equal((await t('yes 2')).ask.name, 'Nadia K');
+  assert.equal((await t('no')).ask.name, 'Zahra K');
+  assert.equal((await t('blah')).event, 'unknown');
+}
 console.log('sms flow ok');
 
 // SMS webhook handler
@@ -150,11 +181,35 @@ const asks = [];
 const hist = R.history({ sessions, slots, asks }, today);
 assert.equal(hist.get(9).last.ginan, '2025-12-12');
 const sug = R.suggest({ session: { ...sessions[0], id: 1 }, slot: slots[0], profiles, people, requests: [{ slot_id: 10, profile_id: 11, status: 'pending' }], attendance: [{ session_id: 1, profile_id: 9, status: 'no' }], asks, sessionSlots: slots.filter(x => x.session_id === 1), hist });
-assert.deepEqual(sug.map(x => x.name), ['Amin']); // 7,8 busy; 9 not coming; 10 away; 12 can't
-assert.ok(sug[0].reasons.includes('asked for it'));
-assert.ok(R.suggest({ session: sessions[0], slot: slots[0], profiles: [{ id: 12, name: 'Zara', phone: '+6', can: [], want: ['Ginan'], active: true }], people, requests: [], attendance: [], asks, sessionSlots: [], hist })[0].reasons.includes('wants Ginan soon'));
+assert.deepEqual(sug.map(x => x.name), []); // 7,8 busy; 9 not coming; 10 away; 11 already requested; 12 can't
+assert.ok(R.suggest({ session: sessions[0], slot: slots[0], profiles: [{ id: 12, name: 'Zara', phone: '+6', can: [], active: true }], wants: new Map([[12, ['Ginan']]]), people, requests: [], attendance: [], asks, sessionSlots: [], hist })[0].reasons.includes('wants Ginan soon'));
+assert.equal(R.isAway({ away_from: '2026-01-05', away_until: '2026-01-10' }, '2026-01-04'), false);
+assert.equal(R.isAway({ away_from: '2026-01-05', away_until: '2026-01-10' }, '2026-01-10'), true);
+assert.deepEqual(R.dayStatus({ roles: ['Ginan'] }), { status: 'yes', clash: null });
+assert.deepEqual(R.dayStatus({ away: true }), { status: 'no', clash: null });
+assert.deepEqual(R.dayStatus({ away: true, roles: ['Ginan'] }), { status: 'no', clash: 'away' });
+assert.deepEqual(R.dayStatus({ said: 'no', roles: ['Ginan'] }), { status: 'no', clash: 'not coming' });
+assert.deepEqual(R.dayStatus({ said: 'yes', away: true }), { status: 'yes', clash: 'away' });
+const wp = { want_since: { Ginan: '2026-01-01', Dua: '2026-01-01' } };
+assert.deepEqual(R.activeWants(wp, [{ role: 'First dua', date: '2026-01-02' }, { role: 'Ginan', date: '2025-12-20' }], '2026-01-07'), ['Ginan']); // did a dua since asking
+assert.deepEqual(R.activeWants(wp, [{ role: 'First dua', date: '2026-01-07' }], '2026-01-07'), ['Ginan', 'Dua']); // not over until the day passes
+assert.equal(R.balance([{ gender: 'Male', age_band: '20s' }, { gender: 'Male' }]), 'all men');
 assert.deepEqual(R.skills(['First dua', 'Tasbih', 'Second dua', 'Gatpat dua']), ['Dua', 'Tasbih', 'Gatpat dua']);
 console.log('roster ok');
+
+// Fake data makes sense
+{
+  const { buildDemo } = await import('../lib/demo.js');
+  for (const t of ['2026-12-25', '2026-12-27', '2026-12-31']) {
+    const d = buildDemo(t);
+    assert.equal(d.up.length, 8); assert.ok(d.attendance.length < 900 && d.asks.length < 900);
+    assert.ok(d.slots.every(x => x.who === null || d.people[x.who].can.includes(R.skill(x.role))), 'only people who can do it');
+    assert.ok([...d.asks, ...d.requests, ...d.attendance].every(x => d.people[x.i]));
+    assert.equal(new Set(d.attendance.map(a => a.s + '|' + a.i)).size, d.attendance.length, 'one attendance row each');
+    assert.equal(new Set(d.requests.map(a => a.slot + '|' + a.i)).size, d.requests.length);
+  }
+}
+console.log('demo ok');
 
 // Login tokens
 process.env.SESSION_SECRET = 'test-secret';

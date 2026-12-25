@@ -4,10 +4,13 @@
 import { route, HttpError, normalizePhone, todayLocal, dayLabel } from '../lib/http.js';
 import { sb, eq, inList } from '../lib/sb.js';
 import { requireAdmin } from '../lib/auth.js';
-import { sessionsWithSlots, history, suggest, shift, skill, skills } from '../lib/roster.js';
-import { messagingMode, sendText, texts } from '../lib/messaging.js';
+import { sessionsWithSlots, history, suggest, shift, skill, skills, isAway, dayStatus, activeWants, overdue, regulars, balance, fairness, yesWords } from '../lib/roster.js';
+import { messagingMode, texts } from '../lib/messaging.js';
 import { handleInbound } from '../lib/sms.js';
 import { db } from '../lib/db.js';
+import { msgVars, tryText, assignSlot, askSlot } from '../lib/actions.js';
+import { isFake, isTestPhone } from '../lib/testmode.js';
+import { fillDemo, clearDemo } from '../lib/demo.js';
 
 const now = () => new Date().toISOString();
 const log = (actor, type, data) => sb.insert('events', { actor, type, data });
@@ -24,58 +27,79 @@ async function profile(id) {
   if (!p) throw new HttpError(404, 'Person not found.');
   return p;
 }
-const msgVars = (p, slot, session) => ({ name: p.name, role: slot.role, day: dayLabel(session.date), time: session.time });
-
-async function tryText(args) {
-  try { return { ...(await sendText(args)), ok: true }; }
-  catch (e) { if (e.name === 'ConsentError') return { ok: false, error: e.message }; throw e; }
-}
+const stubOnly = () => { if (messagingMode() !== 'stub') throw new HttpError(400, 'Only available in test mode.'); };
 
 export default route({
   'GET all': async ({ req }) => {
     const me = await requireAdmin(req);
     const today = todayLocal();
+    const since = shift(today, -365);
     const [sessions, slots, profiles, people, requests, asks, attendance, templates, settings, messages] = await Promise.all([
-      sb.select('sessions', { order: 'date.asc' }),
-      sb.select('slots'),
+      sb.select('sessions', { date: `gte.${since}`, order: 'date.asc' }),
+      sb.select('slots', { order: 'id.desc' }),
       sb.select('profiles', { order: 'name.asc' }),
       sb.select('people'),
-      sb.select('requests', { order: 'created_at.desc', limit: 1000 }),
-      sb.select('asks', { order: 'sent_at.desc', limit: 2000 }),
-      sb.select('attendance'),
+      sb.select('requests', { status: 'eq.pending', order: 'created_at.asc' }),
+      sb.select('asks', { order: 'sent_at.desc' }),
+      sb.select('attendance', { order: 'session_id.desc' }),
       sb.select('day_templates', { order: 'sort.asc' }),
       sb.select('settings'),
       sb.select('messages', { order: 'at.desc', limit: 150 }),
     ]);
     const hist = history({ sessions, slots, asks }, today);
     const all = sessionsWithSlots(sessions, slots);
-    const upcoming = all.filter(s => s.date >= shift(today, -7));
+    const shown = all.filter(s => s.date >= shift(today, -7));
+    const usual = regulars({ sessions, attendance }, today);
+    const active = profiles.filter(p => p.active), byId = new Map(profiles.map(p => [p.id, p]));
 
-    for (const s of upcoming) {
+    // What each person still wants, and whether they're already down for it.
+    const wants = new Map(), booked = new Map();
+    for (const p of active) {
+      const mine = all.flatMap(s => s.slots.filter(sl => sl.assigned_profile_id === p.id).map(sl => ({ role: sl.role, date: s.date, no_show: sl.no_show })));
+      booked.set(p.id, skills(mine.filter(m => m.date >= today).map(m => m.role)));
+      wants.set(p.id, activeWants(p, mine, today).filter(w => !booked.get(p.id).includes(w)));
+    }
+
+    for (const s of shown) {
+      const pend = sl => requests.filter(r => r.slot_id === sl.id).map(r => r.profile_id);
+      const said = new Map(attendance.filter(a => a.session_id === s.id).map(a => [a.profile_id, a.status]));
+      const wd = usual.get(new Date(s.date + 'T12:00:00Z').getUTCDay()) || new Set();
+      // Where each person stands that day, including away and clashes.
+      s.attendance = active.map(p => {
+        const roles = s.slots.filter(sl => sl.assigned_profile_id === p.id || (!sl.assigned_profile_id && pend(sl).includes(p.id))).map(sl => sl.role);
+        return { profile_id: p.id, ...dayStatus({ said: said.get(p.id), away: isAway(p, s.date), roles }), usual: wd.has(p.id) };
+      }).filter(a => a.status || a.usual);
+      s.balance = balance(s.slots.map(sl => byId.get(sl.assigned_profile_id)).filter(Boolean));
+      const known = s.attendance.filter(a => a.status).map(a => ({ session_id: s.id, profile_id: a.profile_id, status: a.status }));
       for (const sl of s.slots) {
-        sl.requests = requests.filter(r => r.slot_id === sl.id && r.status === 'pending').map(r => r.profile_id);
-        sl.asks = asks.filter(a => a.slot_id === sl.id).map(a => ({ id: a.id, profile_id: a.profile_id, status: a.status, kind: a.kind, sent_at: a.sent_at }));
+        sl.requests = pend(sl);
+        sl.asks = asks.filter(a => a.slot_id === sl.id).map(a => ({ id: a.id, profile_id: a.profile_id, status: a.status, kind: a.kind, closed: a.closed }));
         sl.suggestions = !sl.assigned_profile_id && s.date >= today
-          ? suggest({ session: s, slot: sl, profiles, people, requests, attendance, asks, sessionSlots: s.slots, hist })
+          ? suggest({ session: s, slot: sl, profiles, people, requests, attendance: known, asks, sessionSlots: s.slots, hist, wants, usual: wd })
           : [];
       }
-      s.attendance = attendance.filter(a => a.session_id === s.id).map(a => ({ profile_id: a.profile_id, status: a.status }));
     }
 
     const consent = new Map(people.map(p => [p.phone, p.status]));
+    const peek = isTestPhone(me.phone); // the shared test login never sees real login codes
     return {
       me: { phone: me.phone, names: me.profiles.map(p => p.name) },
       today, mode: messagingMode(),
-      sessions: upcoming,
+      sessions: shown,
+      fairness: fairness(active, hist),
       profiles: profiles.map(p => {
         const h = hist.get(p.id);
-        return { ...p, can: skills(p.can), want: skills(p.want), consent: consent.get(p.phone) || 'pending', count90: h?.count90 || 0, asked: h?.asked || 0, yes: h?.yes || 0, last: h ? Object.values(h.last).sort().pop() || null : null };
+        return {
+          ...p, can: skills(p.can), want: wants.get(p.id) || [], away: Boolean(p.away_until && p.away_until >= today),
+          consent: consent.get(p.phone) || 'pending', count90: h?.count90 || 0, asked: h?.asked || 0, yes: h?.yes || 0, no: h?.no || 0, noReply: h?.noReply || 0,
+          credit: h?.credit || 0, noShows: h?.noShows || 0, words: yesWords(h), overdue: overdue(p, h, today),
+        };
       }),
       newSignups: people.filter(pp => !profiles.some(p => p.phone === pp.phone)).map(pp => ({ phone: pp.phone, status: pp.status, subscribed_at: pp.subscribed_at })),
       templates,
-      roleNames: skills([...templates.flatMap(t => t.roles), ...profiles.flatMap(p => [...(p.can || []), ...(p.want || [])])]),
+      roleNames: skills([...templates.flatMap(t => t.roles), ...profiles.flatMap(p => p.can || [])]),
       settings: Object.fromEntries(settings.map(s => [s.key, s.value])),
-      messages,
+      messages: messages.map(m => peek && m.kind === 'login' && !isFake(m.phone) ? { ...m, body: m.body.replace(/\d{6}/, '••••••') } : m),
     };
   },
 
@@ -130,11 +154,8 @@ export default route({
     const me = await requireAdmin(req);
     const { slot, session } = await slotContext(body.slot_id);
     const p = await profile(body.profile_id);
-    await sb.update('slots', { id: eq(slot.id) }, { assigned_profile_id: p.id, confirmed_at: now() });
-    await sb.update('requests', { slot_id: eq(slot.id), profile_id: eq(p.id), status: 'eq.pending' }, { status: 'approved', decided_at: now() });
-    if (skills(p.want).includes(skill(slot.role))) await sb.update('profiles', { id: eq(p.id) }, { want: skills(p.want).filter(w => w !== skill(slot.role)) });
+    const text = await assignSlot(p, slot, session, body.notify);
     await log(me.phone, 'assign', { slot_id: slot.id, profile_id: p.id, notify: Boolean(body.notify) });
-    const text = body.notify ? await tryText({ phone: p.phone, body: texts.confirmed(msgVars(p, slot, session)), kind: 'confirmed' }) : null;
     return { ok: true, text };
   },
 
@@ -143,7 +164,7 @@ export default route({
     const { slot, session } = await slotContext(body.slot_id);
     if (!slot.assigned_profile_id) return { ok: true };
     const p = await profile(slot.assigned_profile_id);
-    await sb.update('slots', { id: eq(slot.id) }, { assigned_profile_id: null, confirmed_at: null });
+    await sb.update('slots', { id: eq(slot.id) }, { assigned_profile_id: null, confirmed_at: null, reminded_at: null });
     await log(me.phone, 'unassign', { slot_id: slot.id, profile_id: p.id, notify: Boolean(body.notify) });
     const text = body.notify ? await tryText({ phone: p.phone, body: texts.released(msgVars(p, slot, session)), kind: 'released' }) : null;
     return { ok: true, text };
@@ -165,12 +186,45 @@ export default route({
     const results = [];
     for (const id of ids) {
       const p = await profile(id);
-      const r = await tryText({ phone: p.phone, body: texts.ask(msgVars(p, slot, session)), kind: 'ask' });
-      if (r.ok) await sb.insert('asks', { phone: p.phone, name: p.name, role: slot.role, day: dayLabel(session.date), slot_id: slot.id, profile_id: p.id, kind: 'ask', sid: r.sid });
+      const r = await askSlot(p, slot, session);
       results.push({ name: p.name, ...r });
     }
     await log(me.phone, 'ask', { slot_id: slot.id, profile_ids: ids });
     return { results };
+  },
+
+  // The slot went to someone else: thank a person who said yes or asked for it. They stay "owed one".
+  'POST thank': async ({ req, body }) => {
+    const me = await requireAdmin(req);
+    const { slot, session } = await slotContext(body.slot_id);
+    const p = await profile(body.profile_id);
+    await sb.update('asks', { slot_id: eq(slot.id), profile_id: eq(p.id) }, { closed: true });
+    await sb.update('requests', { slot_id: eq(slot.id), profile_id: eq(p.id), status: 'eq.pending' }, { status: 'declined', decided_at: now() });
+    await log(me.phone, 'thank', { slot_id: slot.id, profile_id: p.id });
+    return { ok: true, text: await tryText({ phone: p.phone, body: texts.released(msgVars(p, slot, session)), kind: 'released' }) };
+  },
+
+  // Remind everyone confirmed for a day, once each.
+  'POST remind': async ({ req, body }) => {
+    const me = await requireAdmin(req);
+    const session = await sb.one('sessions', { id: eq(Number(body.session_id)) });
+    if (!session) throw new HttpError(404, 'Day not found.');
+    const results = [];
+    for (const slot of await sb.select('slots', { session_id: eq(session.id), assigned_profile_id: 'not.is.null', reminded_at: 'is.null' })) {
+      const p = await profile(slot.assigned_profile_id);
+      const r = await tryText({ phone: p.phone, body: texts.reminder(msgVars(p, slot, session)), kind: 'reminder' });
+      if (r.ok) await sb.update('slots', { id: eq(slot.id) }, { reminded_at: now() });
+      results.push({ name: p.name, ...r });
+    }
+    await log(me.phone, 'remind', { session_id: session.id });
+    return { results };
+  },
+
+  'POST no_show': async ({ req, body }) => {
+    const me = await requireAdmin(req);
+    await sb.update('slots', { id: eq(Number(body.slot_id)) }, { no_show: Boolean(body.no_show) });
+    await log(me.phone, 'no_show', body);
+    return { ok: true };
   },
 
   // Record a reply the admin got some other way (phone call, in person).
@@ -193,11 +247,14 @@ export default route({
       phone, name,
       gender: body.gender || null, age_band: body.age_band || null,
       can: skills(cleanRoles(body.can)), notes: String(body.notes || '').trim() || null,
-      away_until: body.away_until || null,
+      away_from: body.away_until ? body.away_from || null : null, away_until: body.away_until || null,
       is_admin: Boolean(body.is_admin), active: body.active !== false,
     };
-    if (body.id) {
-      const current = await profile(body.id);
+    if (row.away_from && row.away_until < row.away_from) throw new HttpError(400, 'Away ends before it starts.');
+    const current = body.id ? await profile(body.id) : null;
+    // The test login is shared, so it can't hand out admin.
+    if (isTestPhone(me.phone) && row.is_admin !== Boolean(current?.is_admin)) throw new HttpError(403, "Test Admin can't change who is an admin.");
+    if (current) {
       if (current.is_admin && (!row.is_admin || !row.active)) {
         const admins = await sb.select('profiles', { select: 'id', is_admin: 'eq.true', active: 'eq.true' });
         if (admins.length <= 1) throw new HttpError(400, 'There has to be at least one admin.');
@@ -234,10 +291,13 @@ export default route({
     return { ok: true };
   },
 
+  'POST demo_fill': async ({ req }) => { await requireAdmin(req); stubOnly(); return fillDemo(); },
+  'POST demo_clear': async ({ req }) => { await requireAdmin(req); await clearDemo(); return { ok: true }; },
+
   // ---- Test mode only: pretend a phone texted the number ----
   'POST simulate_inbound': async ({ req, body }) => {
     await requireAdmin(req);
-    if (messagingMode() !== 'stub') throw new HttpError(400, 'Only available in test mode.');
+    stubOnly();
     const phone = normalizePhone(body.phone);
     const text = String(body.body || '').trim();
     if (!phone || !text) throw new HttpError(400, 'Enter a phone number and a message.');

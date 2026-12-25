@@ -1,8 +1,8 @@
 // The one automatic message: a day-of "still good?" check to people already confirmed.
 // Runs daily (vercel.json). Skipped when the admin turns it off globally or for that session.
-import { safeEqual, todayLocal, dayLabel } from '../lib/http.js';
+import { safeEqual, todayLocal } from '../lib/http.js';
 import { sb, eq, inList } from '../lib/sb.js';
-import { sendText, texts } from '../lib/messaging.js';
+import { askSlot } from '../lib/actions.js';
 
 export default async function handler(req, res) {
   const secret = process.env.CRON_SECRET;
@@ -23,9 +23,8 @@ export default async function handler(req, res) {
       const p = await sb.one('profiles', { id: eq(sl.assigned_profile_id) });
       if (!p?.active) continue;
       try {
-        const r = await sendText({ phone: p.phone, body: texts.dayof({ name: p.name, role: sl.role, time: s.time }), kind: 'dayof' });
-        await sb.insert('asks', { phone: p.phone, name: p.name, role: sl.role, day: dayLabel(s.date), slot_id: sl.id, profile_id: p.id, kind: 'dayof', sid: r.sid });
-        results.push({ slot: sl.id, status: r.status });
+        const r = await askSlot(p, sl, s, 'dayof');
+        results.push(r.ok ? { slot: sl.id, status: r.status } : { slot: sl.id, error: r.error });
       } catch (e) {
         results.push({ slot: sl.id, error: e.message });
       }
