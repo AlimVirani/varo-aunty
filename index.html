@@ -3,72 +3,31 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Varo Aunty | Volunteer Coordination by Savja Holdings LLC</title>
-  <meta name="description" content="Varo Aunty helps our jamatkhana fill ceremonial varos. See which varos are open and sign up by text.">
+  <title>Varo Aunty</title>
+  <meta name="description" content="Text JOIN to (737) 263-1065 to volunteer for varos.">
   <meta name="theme-color" content="#FF7A1A">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Righteous&family=Nunito:wght@400;600;700;800&display=swap">
   <link rel="stylesheet" href="/assets/site.css">
+  <style>
+    body{min-height:100vh;display:flex;flex-direction:column}
+    .solo{flex:1;display:grid;place-content:center;text-align:center;padding:40px 20px}
+    .solo h1{font-size:clamp(1.6rem,5vw,2.4rem);margin:0}
+    .solo .num{font:clamp(2.6rem,10vw,4.6rem)/1.1 var(--display);margin:.15em 0 .6em}
+    .solo .num a{text-decoration:none}
+    .fine{font-size:12px;color:var(--muted);max-width:26em;margin:0 auto}
+    .corner{position:absolute;top:16px;right:20px;font-weight:700}
+  </style>
 </head>
 <body>
-  <header class="topbar"><div class="wrap">
-    <a class="brand" href="/"><span class="logo" aria-hidden="true">✦</span><span>Varo Aunty<small>Volunteer Coordination by Savja Holdings LLC</small></span></a>
-    <nav><a class="btn ghost" href="#upcoming">Upcoming</a><a class="btn ghost" href="/signup/">Sign up</a><a class="btn primary" href="/login/" id="login-link">Log in</a></nav>
-  </div></header>
-
-  <main class="wrap">
-    <section class="hero">
-      <div>
-        <p class="eyebrow">For our jamatkhana's volunteers</p>
-        <h1>Varos, sorted.</h1>
-        <p style="font-size:1.1rem;max-width:34em">Varo Aunty helps the admin fill ceremonial varos without a hundred one-at-a-time texts. See what's open, raise your hand, and answer requests by text or here on the site. The admin still decides every assignment.</p>
-        <div class="row" style="margin-top:14px">
-          <a class="btn primary" href="#upcoming">See open varos</a>
-          <a class="btn" href="/login/">Log in</a>
-        </div>
-      </div>
-      <div class="card join">
-        <p class="eyebrow">Get volunteer texts</p>
-        <p style="margin:.6rem 0 .2rem">Text <strong>JOIN</strong> to</p>
-        <p class="big-number"><a href="sms:+17372631065?&body=JOIN" style="text-decoration:none">(737) 263-1065</a></p>
-        <p class="small muted">Message frequency varies. Message and data rates may apply. Reply HELP for help or STOP to opt out. <a href="/terms/">Terms</a> · <a href="/privacy/">Privacy</a></p>
-      </div>
-    </section>
-
-    <section id="upcoming" style="padding-top:18px">
-      <div class="row" style="justify-content:space-between"><h2>Upcoming varos</h2><span class="small muted">Names are never shown publicly.</span></div>
-      <div id="sessions"><div class="empty">Loading…</div></div>
-    </section>
-
-    <section style="padding-top:28px">
-      <h2>How it works</h2>
-      <div class="steps" style="margin-top:12px">
-        <div class="card"><div class="step-n">1</div><h3>Sign up</h3><p>Text JOIN to (737) 263-1065. The admin adds you and anyone else in your household who uses the same phone.</p></div>
-        <div class="card"><div class="step-n">2</div><h3>Raise your hand</h3><p>Log in to say if you're coming and ask for an open varo, or reply YES or NO when the admin texts you.</p></div>
-        <div class="card"><div class="step-n">3</div><h3>The admin confirms</h3><p>Nothing is assigned until the admin confirms it. You'll get a confirmation and, on the day, a quick "still good?" check.</p></div>
-      </div>
-    </section>
+  <a class="corner" href="/login/" id="login-link">Log in</a>
+  <main class="solo">
+    <h1>Text JOIN to</h1>
+    <p class="num"><a href="sms:+17372631065?&body=JOIN">(737) 263-1065</a></p>
+    <p class="fine">Msg frequency varies. Msg &amp; data rates may apply. Reply STOP to opt out, HELP for help.<br><a href="/terms/">Terms</a> · <a href="/privacy/">Privacy</a></p>
   </main>
-
-  <footer><div class="wrap">
-    <span><strong>Volunteer Coordination by Savja Holdings LLC</strong></span>
-    <span><a href="/signup/">Sign up</a> · <a href="/terms/">Terms &amp; Conditions</a> · <a href="/privacy/">Privacy Policy</a> · <a href="mailto:faheem.savja@gmail.com">faheem.savja@gmail.com</a></span>
-  </div></footer>
-
   <script type="module">
-    import { api, h, mount } from '/assets/app.js';
-    try {
-      const { sessions } = await api('/api/public');
-      mount('#sessions', sessions.length ? sessions.map(s => {
-        const open = s.roles.filter(r => !r.filled).length;
-        return h('div', { class: 'card' },
-          h('div', { class: 'row', style: 'justify-content:space-between' },
-            h('div', {}, h('h3', {}, `${s.label} · ${s.title}`), s.time ? h('span', { class: 'small muted' }, s.time) : null),
-            h('span', { class: 'chip ' + (open ? 'open' : 'mine') }, open ? `${open} of ${s.roles.length} open` : 'All filled')),
-          h('div', { class: 'chips', style: 'margin-top:10px' }, s.roles.map(r => h('span', { class: 'chip ' + (r.filled ? 'full' : 'open') }, r.role, r.filled ? ' · filled' : ' · open'))));
-      }) : h('div', { class: 'empty' }, 'No upcoming varos are posted yet. Check back soon.'));
-    } catch { mount('#sessions', h('div', { class: 'empty' }, "Couldn't load upcoming varos right now.")); }
-    // Logged in already? Point the button at the right place.
+    import { api } from '/assets/app.js';
     api('/api/auth?action=me').then(m => { const a = document.getElementById('login-link'); a.textContent = m.isAdmin ? 'Admin' : 'My varos'; a.href = m.isAdmin ? '/admin/' : '/me/'; }).catch(() => {});
   </script>
 </body>

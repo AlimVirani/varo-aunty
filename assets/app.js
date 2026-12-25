@@ -65,13 +65,13 @@ export function formatPhone(p) {
 
 export function testBanner(mode) {
   if (mode !== 'stub') return null;
-  return h('div', { class: 'test-banner' }, 'Test mode: no texts are sent. Messages are logged so you can see them.');
+  return h('div', { class: 'test-banner' }, 'Test mode: texts are logged, not sent.');
 }
 
 export function topbar(...navItems) {
   return h('header', { class: 'topbar' }, h('div', { class: 'wrap' },
     h('a', { class: 'brand', href: '/' }, h('span', { class: 'logo', 'aria-hidden': 'true' }, '✦'),
-      h('span', {}, 'Varo Aunty', h('small', {}, 'Volunteer Coordination by Savja Holdings LLC'))),
+      h('span', {}, 'Varo Aunty')),
     h('nav', {}, ...navItems)));
 }
 
