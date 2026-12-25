@@ -4,7 +4,7 @@
 import { route, HttpError, normalizePhone, todayLocal, dayLabel } from '../lib/http.js';
 import { sb, eq, inList } from '../lib/sb.js';
 import { requireAdmin } from '../lib/auth.js';
-import { sessionsWithSlots, history, suggest, shift, skills } from '../lib/roster.js';
+import { sessionsWithSlots, history, suggest, shift, skill, skills } from '../lib/roster.js';
 import { messagingMode, sendText, texts } from '../lib/messaging.js';
 import { handleInbound } from '../lib/sms.js';
 import { db } from '../lib/db.js';
@@ -69,11 +69,11 @@ export default route({
       sessions: upcoming,
       profiles: profiles.map(p => {
         const h = hist.get(p.id);
-        return { ...p, can: skills(p.can), consent: consent.get(p.phone) || 'pending', count90: h?.count90 || 0, asked: h?.asked || 0, yes: h?.yes || 0, last: h ? Object.values(h.last).sort().pop() || null : null };
+        return { ...p, can: skills(p.can), want: skills(p.want), consent: consent.get(p.phone) || 'pending', count90: h?.count90 || 0, asked: h?.asked || 0, yes: h?.yes || 0, last: h ? Object.values(h.last).sort().pop() || null : null };
       }),
       newSignups: people.filter(pp => !profiles.some(p => p.phone === pp.phone)).map(pp => ({ phone: pp.phone, status: pp.status, subscribed_at: pp.subscribed_at })),
       templates,
-      roleNames: skills([...templates.flatMap(t => t.roles), ...profiles.flatMap(p => p.can || [])]),
+      roleNames: skills([...templates.flatMap(t => t.roles), ...profiles.flatMap(p => [...(p.can || []), ...(p.want || [])])]),
       settings: Object.fromEntries(settings.map(s => [s.key, s.value])),
       messages,
     };
@@ -132,6 +132,7 @@ export default route({
     const p = await profile(body.profile_id);
     await sb.update('slots', { id: eq(slot.id) }, { assigned_profile_id: p.id, confirmed_at: now() });
     await sb.update('requests', { slot_id: eq(slot.id), profile_id: eq(p.id), status: 'eq.pending' }, { status: 'approved', decided_at: now() });
+    if (skills(p.want).includes(skill(slot.role))) await sb.update('profiles', { id: eq(p.id) }, { want: skills(p.want).filter(w => w !== skill(slot.role)) });
     await log(me.phone, 'assign', { slot_id: slot.id, profile_id: p.id, notify: Boolean(body.notify) });
     const text = body.notify ? await tryText({ phone: p.phone, body: texts.confirmed(msgVars(p, slot, session)), kind: 'confirmed' }) : null;
     return { ok: true, text };

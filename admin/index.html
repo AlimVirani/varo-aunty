@@ -48,6 +48,7 @@
 
     // ---------- Days ----------
     function days() {
+      const wants = D.roleNames.map(r => [r, D.profiles.filter(p => p.active && p.want.includes(r)).map(p => p.name)]).filter(([, names]) => names.length);
       const tplSel = h('select', {}, h('option', { value: '' }, 'None'), D.templates.map(t => h('option', { value: t.id }, `${t.name}: ${t.roles.join(', ')}`)));
       const date = h('input', { type: 'date', value: D.today });
       const title = h('input', { placeholder: 'e.g. Friday' });
@@ -64,6 +65,8 @@
             h('div', {}, h('label', {}, 'Title'), title),
             h('div', {}, h('label', {}, 'Time'), time)),
           h('button', { class: 'btn primary', onclick: e => run(e.target, async () => { const r = await post('session_create', { date: date.value, title: title.value, time: time.value, template_id: tplSel.value || null }); open.add(r.id); saveOpen(); }, 'Day created') }, 'Create')),
+        wants.length ? h('div', { class: 'card', style: 'background:var(--mustard-soft)' }, h('h3', {}, 'Want to do soon'),
+          wants.map(([role, names]) => h('div', { class: 'role' }, h('b', {}, role), h('span', {}, names.join(', '))))) : null,
         upcoming.length ? upcoming.map(sessionCard) : h('div', { class: 'empty' }, 'No upcoming days.'),
         past.length ? [h('h3', { style: 'margin-top:24px' }, 'Past week'), past.map(sessionCard)] : null,
       ];

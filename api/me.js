@@ -37,7 +37,7 @@ export default route({
     const profile = ownProfile(u, url.searchParams.get('profile') || u.profiles[0].id);
     const data = await load(u.profiles.map(p => p.id));
     return {
-      profile: { id: profile.id, name: profile.name, can: skills(profile.can), away_until: profile.away_until },
+      profile: { id: profile.id, name: profile.name, can: skills(profile.can), want: skills(profile.want), away_until: profile.away_until },
       household: u.profiles.map(p => ({ id: p.id, name: p.name, can: skills(p.can), away_until: p.away_until })),
       roleNames: data.roleNames,
       ...volunteerView(data, profile.id, data.today),
@@ -96,6 +96,7 @@ export default route({
     const patch = {};
     if (body.name !== undefined) { const n = String(body.name).trim().slice(0, 60); if (!n) throw new HttpError(400, 'Name cannot be empty.'); patch.name = n; }
     if (body.can !== undefined) patch.can = cleanRoles(body.can);
+    if (body.want !== undefined) patch.want = cleanRoles(body.want); // "I want to do this soon", any day
     if (body.away_until !== undefined) patch.away_until = body.away_until || null;
     await sb.update('profiles', { id: eq(p.id) }, patch);
     return { ok: true };

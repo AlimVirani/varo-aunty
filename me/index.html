@@ -57,7 +57,9 @@
           mine.map(({ s, r }) => h('div', { class: 'role' }, h('b', {}, r.role), h('span', {}, [s.label, s.time].filter(Boolean).join(' · '))))) : null,
 
         h('h2', { style: 'margin-top:26px' }, 'Request a varo'),
-        view.sessions.length ? view.sessions.map(sessionCard) : h('div', { class: 'empty' }, 'Nothing posted yet.'),
+        h('div', { class: 'card' }, h('h3', {}, 'Any day soon'),
+          picks(view.profile.want, (want, btn) => { view.profile.want = want; save(btn, { want }); })),
+        view.sessions.map(sessionCard),
 
         aboutCard(), householdCard(),
       );
@@ -80,6 +82,9 @@
           : h('button', { class: 'btn primary', onclick: e => act(e.target, () => post('request', { slot_id: r.slot_id }).then(load), 'Requested') }, 'Request')))));
     }
 
+    let last = Promise.resolve(); // one save at a time, so quick taps land in order
+    const save = (btn, patch) => { last = last.then(() => act(btn, () => post('update_profile', patch), 'Saved')); };
+
     // Tap to turn a varo on or off. onchange gets the new list.
     function picks(selected, onchange) {
       const on = new Set(selected);
@@ -91,8 +96,6 @@
     }
 
     function aboutCard() {
-      let last = Promise.resolve(); // one save at a time, so quick taps land in order
-      const save = (btn, patch) => { last = last.then(() => act(btn, () => post('update_profile', patch), 'Saved')); };
       return h('section', { class: 'card', style: 'margin-top:26px' },
         h('h3', {}, 'I can do'),
         picks(view.profile.can || [], (can, btn) => { view.profile.can = can; save(btn, { can }); }),
@@ -101,12 +104,14 @@
     }
 
     function householdCard() {
-      let can = [];
       const name = h('input', { placeholder: 'Name', 'aria-label': 'Name' });
       return h('section', { class: 'card' },
         h('h3', { style: 'margin-bottom:8px' }, 'Add someone on this phone'),
-        name, h('label', {}, 'They can do'), picks([], c => { can = c; }),
-        h('button', { class: 'btn', onclick: e => act(e.target, async () => { await post('add_profile', { name: name.value, can }); me = null; await load(); }, 'Added') }, 'Add'));
+        name,
+        h('button', { class: 'btn', style: 'margin-top:12px', onclick: e => act(e.target, async () => {
+          profileId = (await post('add_profile', { name: name.value })).id; // go to their page to set the rest
+          localStorage.setItem('va_profile', profileId); me = null; await load(); scrollTo(0, 0);
+        }, 'Added') }, 'Add'));
     }
 
     load();
