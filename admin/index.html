@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex">
   <title>Admin | Varo Aunty</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/apple-touch-icon.png">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Righteous&family=Nunito:wght@400;600;700;800&display=swap">
   <link rel="stylesheet" href="/assets/site.css">
@@ -89,7 +90,7 @@
         const c = clash(s, sl.assigned_profile_id), day = sl.asks.find(a => a.kind === 'dayof' && a.profile_id === sl.assigned_profile_id);
         const bad = sl.no_show ? 'no-show' : c || (day?.status === 'no' ? "can't make it" : null);
         return h('button', { class: 'cell mine' + (bad ? ' clash' : ''), onclick: go }, nameOf(sl.assigned_profile_id),
-          h('small', {}, bad ? `⚠ ${bad}` : day?.status === 'yes' ? 'still good ✓' : sl.reminded_at ? 'reminded' : s.date < D.today ? 'done' : 'confirmed'));
+          h('small', {}, bad ? `⚠ ${bad}` : day?.status === 'yes' ? 'still good ✓' : day ? 'asked, waiting' : sl.reminded_at ? 'reminded' : s.date < D.today ? 'done' : 'confirmed'));
       }
       const asked = sl.asks.filter(a => a.kind === 'ask');
       const lines = [sl.requests.length ? `${sl.requests.map(first).join(', ')} want${sl.requests.length > 1 ? '' : 's'} it` : null,
@@ -178,7 +179,10 @@
         return h('div', { class: 'who' },
           h('div', { class: 'row' }, h('span', { class: 'chip mine' }, nameOf(pid)), flag(pid),
             sl.no_show ? h('span', { class: 'chip bad' }, 'no-show') : null,
-            dayof ? h('span', { class: 'chip ' + (dayof.status === 'no' ? 'bad' : dayof.status === 'yes' ? 'mine' : 'asked') }, { sent: 'Day-of: waiting', yes: 'Still good', no: "Can't make it" }[dayof.status]) : null),
+            dayof ? h('span', { class: 'chip ' + (dayof.status === 'no' ? 'bad' : dayof.status === 'yes' ? 'mine' : 'asked') }, { sent: 'Asked, waiting', yes: 'Still good', no: "Can't make it" }[dayof.status]) : null),
+          future ? h('div', { class: 'row' },
+            h('button', { class: 'btn teal sm', disabled: person(pid)?.consent !== 'subscribed', onclick: e => run(e.target, () => post('check', { slot_id: sl.id }), r => r.text.ok ? `Asked ${r.name}` : r.text.error) }, dayof ? 'Ask again' : 'Text to confirm'),
+            h('span', { class: 'small muted' }, person(pid)?.consent !== 'subscribed' ? "Hasn't texted JOIN" : sl.autoCheck ? 'Also asks by itself that morning' : '')) : null,
           future ? h('div', { class: 'row' }, h('button', { class: 'btn sm', onclick: e => run(e.target, () => post('unassign', { slot_id: sl.id, notify: notify.checked }), reportText) }, 'Release'), notifyLabel)
             : h('div', {}, h('button', { class: 'btn sm', onclick: e => run(e.target, () => post('no_show', { slot_id: sl.id, no_show: !sl.no_show })) }, sl.no_show ? 'They did it' : 'No-show')),
           future && others.length ? h('div', {}, h('div', { class: 'sub' }, 'Also offered'), others.map(id => h('div', { class: 'role' }, h('b', {}, nameOf(id)),

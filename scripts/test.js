@@ -138,6 +138,21 @@ assert.match(askText({ name: 'A', role: 'Ginan', day: 'Fri 9 Jan', time: '7:30 P
 }
 console.log('sms flow ok');
 
+// "Still good?" checks: only one sent today, to the person who has it now, turns off the automatic one
+{
+  const { askedToday } = await import('../lib/actions.js');
+  const { texts } = await import('../lib/messaging.js');
+  const slot = { id: 5, assigned_profile_id: 7 }, a = { kind: 'dayof', slot_id: 5, profile_id: 7, sent_at: '2026-12-31T14:00:00Z' };
+  assert.equal(askedToday([a], slot, '2026-12-31'), true);
+  assert.equal(askedToday([{ ...a, sent_at: '2026-12-29T14:00:00Z' }], slot, '2026-12-31'), false);
+  assert.equal(askedToday([{ ...a, sent_at: '2027-01-01T03:00:00Z' }], slot, '2026-12-31'), true); // 9 PM in Austin
+  assert.equal(askedToday([{ ...a, profile_id: 8 }], slot, '2026-12-31'), false);
+  assert.equal(askedToday([{ ...a, kind: 'ask' }], slot, '2026-12-31'), false);
+  assert.match(texts.dayof({ name: 'A', role: 'Ginan', day: 'Thu 31 Dec', time: '7:30 PM' }), /still good for Ginan on Thu 31 Dec at 7:30 PM\?/);
+  assert.match(texts.dayof({ name: 'A', role: 'Ginan', day: 'Thu 31 Dec', tonight: true }), /still good for Ginan tonight\?/);
+}
+console.log('checks ok');
+
 // SMS webhook handler
 const { default: smsHandler } = await import('../api/sms.js');
 [req, res] = fake({ From: '+15125550222', Body: 'JOIN', MessageSid: 'SM1' });

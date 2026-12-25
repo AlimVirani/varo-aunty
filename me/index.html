@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex">
   <title>My varos | Varo Aunty</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/apple-touch-icon.png">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Righteous&family=Nunito:wght@400;600;700;800&display=swap">
   <link rel="stylesheet" href="/assets/site.css">
@@ -48,7 +49,7 @@
         view.asks.length ? h('section', { class: 'card', style: 'background:var(--mustard-soft)' },
           h('h3', {}, 'Can you?'),
           view.asks.map(a => h('div', { class: 'row', style: 'justify-content:space-between;margin-top:10px' },
-            h('span', {}, a.kind === 'dayof' ? `${a.role}, tonight` : `${a.role}, ${a.day}`),
+            h('span', {}, a.kind === 'dayof' ? `Still good for ${a.role}, ${a.day}?` : `${a.role}, ${a.day}`),
             h('span', { class: 'row' },
               h('button', { class: 'btn teal sm', onclick: e => act(e.target, () => post('answer', { ask_id: a.id, reply: 'yes' }).then(load), 'Thanks') }, 'Yes'),
               h('button', { class: 'btn sm', onclick: e => act(e.target, () => post('answer', { ask_id: a.id, reply: 'no' }).then(load), 'Thanks') }, 'No'))))) : null,

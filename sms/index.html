@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex">
   <title>Test User's phone | Varo Aunty</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/apple-touch-icon.png">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Righteous&family=Nunito:wght@400;600;700;800&display=swap">
   <link rel="stylesheet" href="/assets/site.css">
@@ -41,7 +42,7 @@
 
     $('#f').addEventListener('submit', e => { e.preventDefault(); const i = $('#body'), v = i.value.trim(); if (!v) return; i.value = ''; send(e.submitter, v); });
     mount('#say', ['JOIN', 'YES', 'NO', "What's free", 'Ginan Fri', 'Ginan soon', 'Coming Fri', 'Not coming Fri', 'My varos', 'Test User', 'STOP', 'START', 'HELP'].map(x => h('button', { class: 'pick', onclick: e => send(e.target, x) }, x)));
-    mount('#sim', [['ask', 'Ask me'], ['confirm', 'Confirm me'], ['dayof', 'Send day-of check']].map(([step, label]) => h('button', { class: 'pick', onclick: e => act(e.target, () => post('sim', { step }).then(load)) }, label)));
+    mount('#sim', [['ask', 'Ask me'], ['confirm', 'Confirm me'], ['dayof', "Ask if I'm still good"]].map(([step, label]) => h('button', { class: 'pick', onclick: e => act(e.target, () => post('sim', { step }).then(load)) }, label)));
 
     load().catch(e => { if (e.status === 401) location.href = '/'; else toast(e.message, true); });
     setInterval(() => { if (!document.hidden) load().catch(() => {}); }, 3000); // shows texts the admin sends from another window

@@ -2,7 +2,7 @@
 // Runs daily (vercel.json). Skipped when the admin turns it off globally or for that session.
 import { safeEqual, todayLocal } from '../lib/http.js';
 import { sb, eq, inList } from '../lib/sb.js';
-import { askSlot } from '../lib/actions.js';
+import { askSlot, askedToday } from '../lib/actions.js';
 
 export default async function handler(req, res) {
   const secret = process.env.CRON_SECRET;
@@ -17,9 +17,9 @@ export default async function handler(req, res) {
   for (const s of sessions) {
     const slots = await sb.select('slots', { session_id: eq(s.id), assigned_profile_id: 'not.is.null' });
     if (!slots.length) continue;
-    const already = new Set((await sb.select('asks', { select: 'slot_id', kind: 'eq.dayof', slot_id: inList(slots.map(x => x.id)) })).map(a => a.slot_id));
+    const asks = await sb.select('asks', { kind: 'eq.dayof', slot_id: inList(slots.map(x => x.id)) });
     for (const sl of slots) {
-      if (already.has(sl.id)) continue;
+      if (askedToday(asks, sl, today)) continue; // the admin already asked today
       const p = await sb.one('profiles', { id: eq(sl.assigned_profile_id) });
       if (!p?.active) continue;
       try {

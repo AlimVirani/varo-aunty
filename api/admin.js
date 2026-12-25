@@ -8,7 +8,7 @@ import { sessionsWithSlots, history, suggest, shift, skill, skills, isAway, dayS
 import { messagingMode, texts } from '../lib/messaging.js';
 import { handleInbound } from '../lib/sms.js';
 import { db } from '../lib/db.js';
-import { msgVars, tryText, assignSlot, askSlot } from '../lib/actions.js';
+import { msgVars, tryText, assignSlot, askSlot, clearChecks, askedToday } from '../lib/actions.js';
 import { isFake, isTestPhone } from '../lib/testmode.js';
 import { fillDemo, clearDemo } from '../lib/demo.js';
 
@@ -74,6 +74,9 @@ export default route({
       for (const sl of s.slots) {
         sl.requests = pend(sl);
         sl.asks = asks.filter(a => a.slot_id === sl.id).map(a => ({ id: a.id, profile_id: a.profile_id, status: a.status, kind: a.kind, closed: a.closed }));
+        // Will the morning check still go out to this person? (It runs by 11 AM.)
+        sl.autoCheck = Boolean(sl.assigned_profile_id) && s.day_of_check && !settings.some(x => x.key === 'day_of_check' && x.value === false)
+          && (s.date > today || (s.date === today && new Date().getUTCHours() < 17)) && !askedToday(asks, sl, today);
         sl.suggestions = !sl.assigned_profile_id && s.date >= today
           ? suggest({ session: s, slot: sl, profiles, people, requests, attendance: known, asks, sessionSlots: s.slots, hist, wants, usual: wd })
           : [];
@@ -165,6 +168,7 @@ export default route({
     if (!slot.assigned_profile_id) return { ok: true };
     const p = await profile(slot.assigned_profile_id);
     await sb.update('slots', { id: eq(slot.id) }, { assigned_profile_id: null, confirmed_at: null, reminded_at: null });
+    await clearChecks(slot.id);
     await log(me.phone, 'unassign', { slot_id: slot.id, profile_id: p.id, notify: Boolean(body.notify) });
     const text = body.notify ? await tryText({ phone: p.phone, body: texts.released(msgVars(p, slot, session)), kind: 'released' }) : null;
     return { ok: true, text };
@@ -191,6 +195,18 @@ export default route({
     }
     await log(me.phone, 'ask', { slot_id: slot.id, profile_ids: ids });
     return { results };
+  },
+
+  // "Still good?" to whoever is confirmed. Sent on the day, it replaces the automatic one.
+  'POST check': async ({ req, body }) => {
+    const me = await requireAdmin(req);
+    const { slot, session } = await slotContext(body.slot_id);
+    if (!slot.assigned_profile_id) throw new HttpError(409, 'Nobody is confirmed yet.');
+    if (session.date < todayLocal()) throw new HttpError(400, 'That day has passed.');
+    const p = await profile(slot.assigned_profile_id);
+    const text = await askSlot(p, slot, session, 'dayof');
+    await log(me.phone, 'check', { slot_id: slot.id, profile_id: p.id });
+    return { ok: true, text, name: p.name };
   },
 
   // The slot went to someone else: thank a person who said yes or asked for it. They stay "owed one".
