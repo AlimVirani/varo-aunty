@@ -24,13 +24,34 @@
   </header>
   <main>
     <h1>Volunteer by text</h1>
-    <p>Find out where you can help. Get volunteer requests, confirmations, reminders and schedule changes from Savja Holdings LLC. You choose which requests to accept.</p>
+    <p>Find out where you can help. Text JOIN or use the form below to get volunteer requests, confirmations, reminders and schedule changes. You choose which requests to accept.</p>
     <section aria-label="SMS invitation">
       <h2>Text JOIN to <span class="number">(737) 263-1065</span></h2>
       <p>Texting JOIN signs you up for recurring automated volunteer texts. Signing up is optional. You can volunteer without receiving texts.</p>
       <p class="fine">Message frequency varies. Message and data rates may apply. Reply HELP for help or STOP to unsubscribe.</p>
       <div class="links"><a href="../terms/">Terms &amp; Conditions</a><a href="../privacy/">Privacy Policy</a></div>
     </section>
+    <section id="form" aria-label="Online signup form">
+      <h2>Or sign up here</h2>
+      <p class="result ok" hidden>Thanks, you're on the list. If you agreed to texts, a confirmation text is on its way.</p>
+      <p class="result error" hidden>That didn't go through. Check your name and number and try again.</p>
+      <form method="post" action="/api/signup">
+        <label for="name">Name</label>
+        <input id="name" name="name" autocomplete="name" required maxlength="80">
+        <label for="phone">Mobile number</label>
+        <input id="phone" name="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="(512) 555-0123" required>
+        <label class="check">
+          <input type="checkbox" name="sms_consent" value="yes">
+          <span>I agree to receive recurring automated volunteer texts from Volunteer Coordination by Savja Holdings LLC at the number provided. Consent is not a condition of volunteering. Message frequency varies. Message and data rates may apply. Reply HELP for help or STOP to opt out. See our <a href="../terms/">Terms &amp; Conditions</a> and <a href="../privacy/">Privacy Policy</a>.</span>
+        </label>
+        <input class="hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
+        <button type="submit">Sign up</button>
+      </form>
+    </section>
+    <script>
+      const r = new URLSearchParams(location.search).get('result');
+      if (r) document.querySelector('.result.' + (r === 'ok' ? 'ok' : 'error')).hidden = false;
+    </script>
     <h2>What the conversation looks like</h2>
     <p>Texting JOIN signs you up. You get one confirmation right away.</p>
     <ol aria-label="Example enrollment messages">
