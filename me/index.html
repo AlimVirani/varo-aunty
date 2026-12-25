@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>My varos | Varo Aunty</title>
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Righteous&family=Nunito:wght@400;600;700;800&display=swap">
+  <link rel="stylesheet" href="/assets/site.css">
+</head>
+<body>
+  <div id="banner"></div>
+  <div id="top"></div>
+  <main class="wrap" id="app"><div class="empty" style="margin-top:30px">Loading…</div></main>
+
+  <script type="module">
+    import { api, h, mount, act, toast, topbar, testBanner } from '/assets/app.js';
+
+    let me, view, profileId = localStorage.getItem('va_profile');
+
+    async function load() {
+      try {
+        me = me || await api('/api/auth?action=me');
+        if (!me.profiles.some(p => String(p.id) === String(profileId))) profileId = me.profiles[0].id;
+        view = await api(`/api/me?action=view&profile=${profileId}`);
+        render();
+      } catch (e) {
+        if (e.status === 401) location.href = '/login/'; else toast(e.message, true);
+      }
+    }
+
+    const post = (action, body) => api(`/api/me?action=${action}`, { method: 'POST', body: { profile_id: view.profile.id, ...body } });
+
+    function render() {
+      mount('#banner', testBanner(me.mode));
+      mount('#top', topbar(
+        me.isAdmin ? h('a', { class: 'btn teal sm', href: '/admin/' }, 'Admin') : null,
+        h('button', { class: 'btn sm', onclick: async () => { await api('/api/auth?action=logout', { method: 'POST' }); location.href = '/'; } }, 'Log out')));
+
+      const mine = view.sessions.flatMap(s => s.roles.filter(r => r.state === 'mine').map(r => ({ s, r })));
+
+      mount('#app',
+        h('div', { class: 'row', style: 'justify-content:space-between;margin-top:22px' },
+          h('div', {}, h('p', { class: 'eyebrow' }, 'Acting as'), h('h2', {}, view.profile.name)),
+          view.household.length > 1 ? h('select', { style: 'width:auto', 'aria-label': 'Switch person', onchange: e => { profileId = e.target.value; localStorage.setItem('va_profile', profileId); load(); } },
+            view.household.map(p => h('option', { value: p.id, selected: String(p.id) === String(view.profile.id) }, p.name))) : null),
+
+        view.asks.length ? h('section', { class: 'card', style: 'background:var(--mustard-soft)' },
+          h('h3', {}, 'The admin asked you'),
+          view.asks.map(a => h('div', { class: 'row', style: 'justify-content:space-between;margin-top:10px' },
+            h('span', {}, a.kind === 'dayof' ? `Still good for ${a.role} tonight?` : `Can you do ${a.role} on ${a.day}?`),
+            h('span', { class: 'row' },
+              h('button', { class: 'btn teal sm', onclick: e => act(e.target, () => post('answer', { ask_id: a.id, reply: 'yes' }).then(load), 'Thanks! The admin will confirm.') }, 'Yes'),
+              h('button', { class: 'btn sm', onclick: e => act(e.target, () => post('answer', { ask_id: a.id, reply: 'no' }).then(load), 'Thanks for letting us know.') }, 'No'))))) : null,
+
+        h('section', { class: 'card' },
+          h('h3', {}, 'Your varos'),
+          mine.length ? h('div', { class: 'chips', style: 'margin-top:10px' }, mine.map(({ s, r }) => h('span', { class: 'chip mine' }, `${r.role} · ${s.label}${s.time ? ' · ' + s.time : ''}`)))
+            : h('p', { class: 'muted' }, 'Nothing confirmed yet. Raise your hand for an open varo below.')),
+
+        h('h2', { style: 'margin-top:26px' }, 'Upcoming'),
+        view.sessions.length ? view.sessions.map(sessionCard) : h('div', { class: 'empty' }, 'No upcoming days are posted yet.'),
+
+        householdCard(),
+      );
+    }
+
+    function sessionCard(s) {
+      const coming = (status) => h('button', {
+        class: 'btn sm' + (s.coming === status ? (status === 'yes' ? ' teal' : ' danger') : ''),
+        onclick: e => act(e.target, () => post('attend', { session_id: s.id, status: s.coming === status ? null : status }).then(load)),
+      }, status === 'yes' ? "I'm coming" : 'Not coming');
+      return h('div', { class: 'card' },
+        h('div', { class: 'row', style: 'justify-content:space-between' },
+          h('div', {}, h('h3', {}, `${s.label} · ${s.title}`), s.time ? h('span', { class: 'small muted' }, s.time) : null),
+          h('div', { class: 'row' }, coming('yes'), coming('no'))),
+        h('div', { style: 'margin-top:10px;display:flex;flex-direction:column;gap:8px' }, s.roles.map(r => h('div', { class: 'row', style: 'justify-content:space-between' },
+          h('span', { class: 'chip ' + (r.state === 'mine' ? 'mine' : r.state === 'full' ? 'full' : r.requested ? 'asked' : 'open') }, r.role),
+          r.state === 'mine' ? h('span', { class: 'small' }, "You're confirmed")
+          : r.state === 'full' ? h('span', { class: 'small muted' }, 'Filled')
+          : r.requested ? h('span', { class: 'row small' }, 'Requested. The admin will decide.', h('button', { class: 'btn ghost sm', onclick: e => act(e.target, () => post('withdraw', { slot_id: r.slot_id }).then(load), 'Request withdrawn') }, 'Withdraw'))
+          : h('button', { class: 'btn primary sm', onclick: e => act(e.target, () => post('request', { slot_id: r.slot_id }).then(load), 'Request sent to the admin') }, 'I can do this')))));
+    }
+
+    function householdCard() {
+      const roleBoxes = (selected = []) => h('div', { class: 'checks' }, view.roleNames.map(r => h('label', {}, h('input', { type: 'checkbox', value: r, checked: selected.includes(r) }), r)));
+      const picked = box => [...box.querySelectorAll('input:checked')].map(i => i.value);
+
+      const meBoxes = roleBoxes(view.profile.can || []);
+      const away = h('input', { type: 'date', value: view.profile.away_until || '', style: 'width:auto' });
+      const newName = h('input', { placeholder: 'Name' });
+      const newBoxes = roleBoxes();
+
+      return h('section', { class: 'card', style: 'margin-top:26px' },
+        h('h3', {}, `About ${view.profile.name}`),
+        h('label', {}, 'Varos I can do'), meBoxes,
+        h('label', {}, 'Away until (optional)'), away,
+        h('div', { class: 'row', style: 'margin-top:12px' }, h('button', { class: 'btn sm', onclick: e => act(e.target, () => post('update_profile', { can: picked(meBoxes), away_until: away.value || null }).then(load), 'Saved') }, 'Save')),
+        h('hr', { style: 'border:0;border-top:2px dashed var(--line);margin:18px 0' }),
+        h('h3', {}, 'Someone else uses this phone?'),
+        h('p', { class: 'small muted' }, 'Add a family member so the admin can ask them too. Every text will say who it is for.'),
+        h('div', { class: 'grid2' }, h('div', {}, h('label', {}, 'Name'), newName)),
+        h('label', {}, 'Varos they can do'), newBoxes,
+        h('div', { class: 'row', style: 'margin-top:12px' }, h('button', { class: 'btn sm', onclick: e => act(e.target, async () => { await post('add_profile', { name: newName.value, can: picked(newBoxes) }); me = null; await load(); }, 'Added') }, 'Add person')));
+    }
+
+    load();
+  </script>
+</body>
+</html>

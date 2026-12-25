@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Log in | Varo Aunty</title>
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Righteous&family=Nunito:wght@400;600;700;800&display=swap">
+  <link rel="stylesheet" href="/assets/site.css">
+</head>
+<body>
+  <div id="banner"></div>
+  <div id="top"></div>
+  <main class="narrow">
+    <div class="card" style="margin-top:36px">
+      <h2>Log in</h2>
+      <p class="muted">Use the mobile number you signed up with.</p>
+      <form id="phone-form">
+        <label for="phone">Mobile number</label>
+        <input id="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="(512) 555-0123" required>
+        <div class="row" style="margin-top:14px"><button class="btn primary" type="submit">Send me a code</button></div>
+      </form>
+      <form id="code-form" hidden>
+        <label for="code" id="code-label">6-digit code</label>
+        <input id="code" autocomplete="one-time-code" required>
+        <p id="code-hint" class="small muted"></p>
+        <div class="row" style="margin-top:10px">
+          <button class="btn primary" type="submit">Log in</button>
+          <button class="btn ghost" type="button" id="back">Use a different number</button>
+        </div>
+      </form>
+    </div>
+    <p class="small muted" style="text-align:center">Not signed up? Text <strong>JOIN</strong> to (737) 263-1065.</p>
+
+    <div class="card flat" id="bootstrap" hidden>
+      <h3>First-time admin setup</h3>
+      <p class="small muted">No admin exists yet. Enter the admin passcode to create the first admin.</p>
+      <form id="boot-form" class="grid2">
+        <div><label for="b-name">Your name</label><input id="b-name" required></div>
+        <div><label for="b-phone">Mobile number</label><input id="b-phone" type="tel" required></div>
+        <div><label for="b-pass">Admin passcode</label><input id="b-pass" type="password" required></div>
+        <div style="align-self:end"><button class="btn teal" type="submit">Create admin</button></div>
+      </form>
+    </div>
+  </main>
+
+  <script type="module">
+    import { api, h, mount, $, act, topbar, testBanner } from '/assets/app.js';
+    mount('#top', topbar(h('a', { class: 'btn ghost', href: '/' }, 'Home')));
+    const go = isAdmin => { location.href = isAdmin ? '/admin/' : '/me/'; };
+
+    api('/api/auth?action=me').then(m => go(m.isAdmin)).catch(() => {});
+    api('/api/auth?action=status').then(s => {
+      mount('#banner', testBanner(s.mode));
+      $('#bootstrap').hidden = s.hasAdmin;
+    }).catch(() => {});
+
+    let phone = '';
+    $('#phone-form').addEventListener('submit', e => {
+      e.preventDefault();
+      phone = $('#phone').value;
+      act(e.submitter, async () => {
+        const r = await api('/api/auth?action=start', { method: 'POST', body: { phone } });
+        $('#phone-form').hidden = true; $('#code-form').hidden = false;
+        if (r.sent) { $('#code-hint').textContent = 'We texted you a code. It expires in 10 minutes.'; }
+        else if (r.adminPasscode) { $('#code-label').textContent = 'Admin passcode'; $('#code').type = 'password'; $('#code-hint').textContent = 'Test mode: admins log in with the admin passcode.'; }
+        else { $('#code').value = r.testCode; $('#code-hint').textContent = `Test mode: no text was sent. Your code is ${r.testCode}.`; }
+        $('#code').focus();
+      });
+    });
+    $('#code-form').addEventListener('submit', e => {
+      e.preventDefault();
+      act(e.submitter, async () => go((await api('/api/auth?action=verify', { method: 'POST', body: { phone, code: $('#code').value } })).isAdmin));
+    });
+    $('#back').addEventListener('click', () => { $('#code-form').hidden = true; $('#phone-form').hidden = false; $('#code').value = ''; $('#code').type = 'text'; $('#code-label').textContent = '6-digit code'; });
+    $('#boot-form').addEventListener('submit', e => {
+      e.preventDefault();
+      act(e.submitter, async () => { await api('/api/auth?action=bootstrap', { method: 'POST', body: { name: $('#b-name').value, phone: $('#b-phone').value, passcode: $('#b-pass').value } }); go(true); });
+    });
+  </script>
+</body>
+</html>

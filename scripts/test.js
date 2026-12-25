@@ -112,4 +112,67 @@ assert.equal(res.code, 200); assert.match(res.out, /signed up for volunteer requ
 await smsHandler(req, res);
 assert.match(res.out, /<Response\/>/);
 console.log('sms handler ok');
+
+// Roster views
+const R = await import('../lib/roster.js');
+const today = '2026-01-07';
+const sessions = [
+  { id: 1, date: '2026-01-09', title: 'Friday', time: '7:30 PM', released: true },
+  { id: 2, date: '2026-01-15', title: 'Thursday', released: false },
+  { id: 3, date: '2025-12-12', title: 'Old Friday', released: true },
+];
+const slots = [
+  { id: 10, session_id: 1, role: 'Ginan', position: 2, assigned_profile_id: null },
+  { id: 11, session_id: 1, role: 'First dua', position: 0, assigned_profile_id: 7 },
+  { id: 12, session_id: 1, role: 'Tasbih', position: 1, assigned_profile_id: 8 },
+  { id: 20, session_id: 2, role: 'Ginan', position: 0, assigned_profile_id: null },
+  { id: 30, session_id: 3, role: 'Ginan', position: 0, assigned_profile_id: 9 },
+];
+const pub = R.publicView(sessions, slots, today);
+assert.equal(pub.length, 1);
+assert.deepEqual(pub[0].roles.map(r => r.role), ['First dua', 'Tasbih', 'Ginan']);
+assert.ok(!JSON.stringify(pub).includes('assigned'));
+const vol = R.volunteerView({ sessions, slots, requests: [{ slot_id: 10, profile_id: 7, status: 'pending' }], attendance: [{ session_id: 1, profile_id: 7, status: 'yes' }], asks: [{ id: 5, profile_id: 7, status: 'sent', role: 'Ginan', day: 'Fri 9 Jan', kind: 'ask' }, { id: 6, profile_id: 8, status: 'sent' }] }, 7, today);
+assert.deepEqual(vol.sessions[0].roles.map(r => r.state), ['mine', 'full', 'open']);
+assert.equal(vol.sessions[0].roles[2].requested, true);
+assert.equal(vol.sessions[0].coming, 'yes');
+assert.deepEqual(vol.asks.map(a => a.id), [5]);
+const profiles = [
+  { id: 7, name: 'Nadia', phone: '+1', can: ['Ginan', 'First dua'], active: true },
+  { id: 8, name: 'Karim', phone: '+2', can: ['ginan'], active: true },
+  { id: 9, name: 'Aly', phone: '+3', can: ['Ginan'], active: true },
+  { id: 10, name: 'Noor', phone: '+4', can: ['Ginan'], active: true, away_until: '2026-01-20' },
+  { id: 11, name: 'Amin', phone: '+5', can: ['Ginan'], active: true },
+  { id: 12, name: 'Zara', phone: '+6', can: ['Tasbih'], active: true },
+];
+const people = [{ phone: '+3', status: 'subscribed' }, { phone: '+5', status: 'subscribed' }];
+const asks = [];
+const hist = R.history({ sessions, slots, asks }, today);
+assert.equal(hist.get(9).last.ginan, '2025-12-12');
+const sug = R.suggest({ session: { ...sessions[0], id: 1 }, slot: slots[0], profiles, people, requests: [{ slot_id: 10, profile_id: 11, status: 'pending' }], attendance: [{ session_id: 1, profile_id: 9, status: 'no' }], asks, sessionSlots: slots.filter(x => x.session_id === 1), hist });
+assert.deepEqual(sug.map(x => x.name), ['Amin']); // 7,8 busy; 9 not coming; 10 away; 12 can't
+assert.ok(sug[0].reasons.includes('asked for it'));
+console.log('roster ok');
+
+// Login tokens
+process.env.SESSION_SECRET = 'test-secret';
+const A = await import('../lib/auth.js');
+const tok = A.makeToken('+15125550123', 1000);
+assert.equal(A.readToken(tok, 2000).phone, '+15125550123');
+assert.equal(A.readToken(tok.slice(0, -2) + 'xx', 2000), null);
+assert.equal(A.readToken(tok, 1000 + 91 * 864e5), null);
+assert.match(A.newCode(), /^\d{6}$/);
+console.log('auth ok');
+
+// Messaging consent + stub
+const M = await import('../lib/messaging.js');
+const mem2 = memoryDb(); setDb(mem2);
+await mem2.upsertPerson({ phone: '+15125550999', status: 'pending' });
+await assert.rejects(M.sendText({ phone: '+15125550999', body: 'hi' }), /JOIN/);
+await mem2.upsertPerson({ phone: '+15125550999', status: 'subscribed' });
+assert.equal((await M.sendText({ phone: '+15125550999', body: 'hi', kind: 'ask' })).status, 'stub');
+assert.equal(mem2._state.messages.at(-1).status, 'stub');
+await mem2.upsertPerson({ phone: '+15125550999', status: 'stopped' });
+await assert.rejects(M.sendText({ phone: '+15125550999', body: 'code', requireConsent: false }), /STOP/);
+console.log('messaging ok');
 console.log('ALL OK');

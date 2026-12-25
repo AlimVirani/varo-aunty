@@ -1,0 +1,279 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Admin | Varo Aunty</title>
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Righteous&family=Nunito:wght@400;600;700;800&display=swap">
+  <link rel="stylesheet" href="/assets/site.css">
+</head>
+<body>
+  <div id="banner"></div>
+  <div id="top"></div>
+  <main class="wrap">
+    <div class="tabs" role="tablist" id="tabs"></div>
+    <div id="app"><div class="empty">Loading…</div></div>
+  </main>
+
+  <script type="module">
+    import { api, h, mount, act, toast, topbar, testBanner, formatPhone } from '/assets/app.js';
+
+    let D = null;
+    let tab = location.hash.slice(1) || 'days';
+    let editing = null; // profile being edited in People
+    const open = new Set(JSON.parse(sessionStorage.getItem('va_open') || '[]'));
+
+    const post = (action, body) => api(`/api/admin?action=${action}`, { method: 'POST', body });
+    const person = id => D.profiles.find(p => p.id === id);
+    const nameOf = id => person(id)?.name || 'Unknown';
+    const reportText = r => r?.text ? (r.text.ok ? (r.text.status === 'stub' ? 'Saved. Text logged (test mode).' : 'Saved and texted.') : `Saved, but not texted: ${r.text.error}`) : 'Saved';
+
+    async function load() {
+      try { D = await api('/api/admin?action=all'); render(); }
+      catch (e) { if (e.status === 401) location.href = '/login/'; else if (e.status === 403) location.href = '/me/'; else toast(e.message, true); }
+    }
+    const run = (btn, fn, ok = 'Saved') => act(btn, async () => { const r = await fn(); await load(); return r; }, ok);
+
+    function render() {
+      mount('#banner', testBanner(D.mode));
+      mount('#top', topbar(
+        h('span', { class: 'small muted' }, D.me.names.join(', ')),
+        h('a', { class: 'btn sm', href: '/me/' }, 'My varos'),
+        h('button', { class: 'btn sm', onclick: async () => { await api('/api/auth?action=logout', { method: 'POST' }); location.href = '/'; } }, 'Log out')));
+      const tabs = [['days', 'Days'], ['people', 'People'], ['messages', 'Messages'], ['settings', 'Settings']];
+      mount('#tabs', tabs.map(([k, label]) => h('button', { role: 'tab', 'aria-selected': String(tab === k), onclick: () => { tab = k; location.hash = k; render(); } }, label,
+        k === 'people' && D.newSignups.length ? ` (${D.newSignups.length} new)` : '')));
+      mount('#app', { days, people, messages, settings }[tab]());
+    }
+
+    // ---------- Days ----------
+    function days() {
+      const tplSel = h('select', {}, h('option', { value: '' }, 'No template (add roles after)'), D.templates.map(t => h('option', { value: t.id }, `${t.name}: ${t.roles.join(', ')}`)));
+      const date = h('input', { type: 'date', value: D.today });
+      const title = h('input', { placeholder: 'e.g. Friday' });
+      const time = h('input', { placeholder: 'e.g. 7:30 PM' });
+      tplSel.addEventListener('change', () => { const t = D.templates.find(x => String(x.id) === tplSel.value); if (t && !title.value) title.value = t.name; });
+
+      const upcoming = D.sessions.filter(s => s.date >= D.today);
+      const past = D.sessions.filter(s => s.date < D.today).reverse();
+      return [
+        h('div', { class: 'card' }, h('h3', {}, 'Open a new day'),
+          h('div', { class: 'grid2' },
+            h('div', {}, h('label', {}, 'Date'), date),
+            h('div', {}, h('label', {}, 'Template'), tplSel),
+            h('div', {}, h('label', {}, 'Title'), title),
+            h('div', {}, h('label', {}, 'Time'), time)),
+          h('p', { class: 'small muted' }, 'New days start hidden. Volunteers and the public page only see a day once you make it visible.'),
+          h('button', { class: 'btn primary', onclick: e => run(e.target, async () => { const r = await post('session_create', { date: date.value, title: title.value, time: time.value, template_id: tplSel.value || null }); open.add(r.id); saveOpen(); }, 'Day created') }, 'Create day')),
+        upcoming.length ? upcoming.map(sessionCard) : h('div', { class: 'empty' }, 'No upcoming days. Create one above.'),
+        past.length ? [h('h3', { style: 'margin-top:24px' }, 'Last 7 days'), past.map(sessionCard)] : null,
+      ];
+    }
+    const saveOpen = () => sessionStorage.setItem('va_open', JSON.stringify([...open]));
+
+    function sessionCard(s) {
+      const filled = s.slots.filter(x => x.assigned_profile_id).length;
+      const isOpen = open.has(s.id);
+      const coming = s.attendance.filter(a => a.status === 'yes').map(a => nameOf(a.profile_id));
+      const notComing = s.attendance.filter(a => a.status === 'no').map(a => nameOf(a.profile_id));
+      const toggle = () => { isOpen ? open.delete(s.id) : open.add(s.id); saveOpen(); render(); };
+
+      return h('div', { class: 'card' },
+        h('div', { class: 'row', style: 'justify-content:space-between;cursor:pointer', onclick: e => { if (!e.target.closest('button,input,label')) toggle(); } },
+          h('div', {}, h('h3', {}, `${s.label} · ${s.title}`), h('span', { class: 'small muted' }, [s.time, `${filled} of ${s.slots.length} filled`, coming.length ? `${coming.length} coming` : null].filter(Boolean).join(' · '))),
+          h('div', { class: 'row' },
+            h('span', { class: 'chip ' + (s.released ? 'info' : 'full') }, s.released ? 'Visible' : 'Hidden'),
+            h('button', { class: 'btn sm', onclick: toggle }, isOpen ? 'Close' : 'Open'))),
+        isOpen ? [
+          h('div', { class: 'row', style: 'margin:12px 0;gap:16px' },
+            h('label', { class: 'row', style: 'margin:0' }, h('input', { type: 'checkbox', checked: s.released, onchange: e => run(null, () => post('session_update', { id: s.id, released: e.target.checked }), e.target.checked ? 'Visible to volunteers' : 'Hidden') }), 'Visible to volunteers'),
+            h('label', { class: 'row', style: 'margin:0' }, h('input', { type: 'checkbox', checked: s.day_of_check, onchange: e => run(null, () => post('session_update', { id: s.id, day_of_check: e.target.checked })) }), 'Day-of "still good?" check'),
+            h('button', { class: 'btn sm', onclick: e => editSession(s, e.target) }, 'Edit'),
+            h('button', { class: 'btn sm danger', onclick: e => { if (confirmDelete(s)) run(e.target, () => post('session_delete', { id: s.id }), 'Day deleted'); } }, 'Delete')),
+          coming.length || notComing.length ? h('p', { class: 'small' }, coming.length ? h('span', {}, h('b', {}, 'Coming: '), coming.join(', '), '. ') : null, notComing.length ? h('span', { class: 'muted' }, h('b', {}, 'Not coming: '), notComing.join(', ')) : null) : null,
+          s.notes ? h('p', { class: 'small muted' }, 'Notes: ', s.notes) : null,
+          h('div', {}, s.slots.map(sl => slotRow(s, sl))),
+          addRole(s),
+        ] : null);
+    }
+
+    function confirmDelete(s) {
+      const typed = window.prompt(`Delete ${s.label} · ${s.title} and all its varos? Type DELETE to confirm.`);
+      return typed === 'DELETE';
+    }
+
+    function editSession(s, btn) {
+      const t = window.prompt('Title', s.title); if (t === null) return;
+      const tm = window.prompt('Time (blank for none)', s.time || ''); if (tm === null) return;
+      const n = window.prompt('Admin notes (only admins see these)', s.notes || ''); if (n === null) return;
+      run(btn, () => post('session_update', { id: s.id, title: t, time: tm, notes: n }));
+    }
+
+    function addRole(s) {
+      const input = h('input', { placeholder: 'Add a role, e.g. Chandraat dua', style: 'max-width:280px' });
+      return h('div', { class: 'row', style: 'margin-top:12px' }, input,
+        h('button', { class: 'btn sm', onclick: e => run(e.target, () => post('slot_add', { session_id: s.id, role: input.value }), 'Role added') }, 'Add role'));
+    }
+
+    function slotRow(s, sl) {
+      const notify = h('input', { type: 'checkbox', checked: true });
+      const notifyLabel = h('label', { class: 'row small', style: 'margin:0;font-weight:600' }, notify, 'Text them');
+      const future = s.date >= D.today;
+
+      if (sl.assigned_profile_id) {
+        const dayof = sl.asks.find(a => a.kind === 'dayof' && a.profile_id === sl.assigned_profile_id);
+        return h('div', { class: 'slot' }, h('div', {}, h('b', {}, sl.role)),
+          h('div', { class: 'who' },
+            h('div', { class: 'row' },
+              h('span', { class: 'chip mine' }, nameOf(sl.assigned_profile_id)),
+              dayof ? h('span', { class: 'chip ' + (dayof.status === 'no' ? 'open' : dayof.status === 'yes' ? 'mine' : 'asked') }, `Day-of: ${dayof.status === 'sent' ? 'no reply yet' : dayof.status}`) : null,
+              future ? [notifyLabel, h('button', { class: 'btn sm', onclick: e => run(e.target, () => post('unassign', { slot_id: sl.id, notify: notify.checked }), reportText) }, 'Release')] : null)));
+      }
+
+      const asked = sl.asks.filter(a => a.kind === 'ask');
+      const state = asked.some(a => a.status === 'sent' || a.status === 'yes') || sl.requests.length ? 'asked' : 'open';
+      const others = h('select', { style: 'width:auto;max-width:220px' }, h('option', { value: '' }, 'Someone else…'),
+        D.profiles.filter(p => p.active).map(p => h('option', { value: p.id }, p.name + (p.consent === 'subscribed' ? '' : ' (not texting)'))));
+
+      const assign = (pid, btn) => run(btn, () => post('assign', { slot_id: sl.id, profile_id: pid, notify: notify.checked }), reportText);
+      const ask = (pid, btn) => run(btn, () => post('ask', { slot_id: sl.id, profile_ids: [pid] }), r => r.results.map(x => x.ok ? `Asked ${x.name}${x.status === 'stub' ? ' (logged, test mode)' : ''}` : `${x.name}: ${x.error}`).join(' · '));
+
+      return h('div', { class: 'slot' },
+        h('div', {}, h('b', {}, sl.role), h('div', {}, h('span', { class: 'chip ' + state, style: 'margin-top:6px' }, state === 'open' ? 'Open' : 'In progress'))),
+        h('div', { class: 'who' },
+          sl.requests.length ? h('div', {}, h('div', { class: 'eyebrow' }, 'Asked for it'),
+            sl.requests.map(pid => h('div', { class: 'row', style: 'margin-top:6px' }, h('b', {}, nameOf(pid)),
+              future ? [h('button', { class: 'btn teal sm', onclick: e => assign(pid, e.target) }, 'Confirm'),
+                h('button', { class: 'btn sm', onclick: e => run(e.target, () => post('request_decline', { slot_id: sl.id, profile_id: pid }), 'Declined') }, 'Decline')] : null))) : null,
+          asked.length ? h('div', {}, h('div', { class: 'eyebrow' }, 'Asked by you'),
+            asked.map(a => h('div', { class: 'row', style: 'margin-top:6px' }, h('b', {}, nameOf(a.profile_id)),
+              h('span', { class: 'chip ' + (a.status === 'yes' ? 'mine' : a.status === 'no' ? 'full' : 'asked') }, a.status === 'sent' ? 'no reply yet' : `said ${a.status}`),
+              future && a.status !== 'no' ? h('button', { class: 'btn teal sm', onclick: e => assign(a.profile_id, e.target) }, 'Confirm') : null,
+              future && a.status === 'sent' ? h('button', { class: 'btn ghost sm', title: 'They told you in person', onclick: e => run(e.target, () => post('ask_record', { ask_id: a.id, reply: 'no' }), 'Recorded') }, 'Mark no') : null))) : null,
+          future && sl.suggestions.length ? h('div', {}, h('div', { class: 'eyebrow' }, 'Good people to ask'),
+            sl.suggestions.map(x => h('div', { class: 'sugg', style: 'margin-top:6px' }, h('b', {}, x.name),
+              h('span', { class: 'chips', style: 'flex:1' }, x.reasons.map(r => h('span', { class: 'tag' }, r))),
+              h('span', { class: 'row' },
+                h('button', { class: 'btn sm', disabled: !x.textable, title: x.textable ? '' : 'They have not texted JOIN yet', onclick: e => ask(x.profile_id, e.target) }, 'Text ask'),
+                h('button', { class: 'btn sm', onclick: e => assign(x.profile_id, e.target) }, 'Assign'))))) : null,
+          future ? h('div', { class: 'row' }, others,
+            h('button', { class: 'btn sm', onclick: e => others.value ? ask(Number(others.value), e.target) : toast('Pick someone first', true) }, 'Text ask'),
+            h('button', { class: 'btn sm', onclick: e => others.value ? assign(Number(others.value), e.target) : toast('Pick someone first', true) }, 'Assign'),
+            notifyLabel,
+            h('button', { class: 'btn ghost sm', onclick: e => { if (window.confirm(`Remove ${sl.role} from this day?`)) run(e.target, () => post('slot_remove', { id: sl.id }), 'Role removed'); } }, 'Remove role')) : null));
+    }
+
+    // ---------- People ----------
+    function people() {
+      const q = h('input', { placeholder: 'Search by name or number', style: 'max-width:320px' });
+      const tbody = h('tbody');
+      const consentChip = c => h('span', { class: 'chip ' + (c === 'subscribed' ? 'mine' : c === 'stopped' ? 'open' : 'full') }, c === 'subscribed' ? 'Texts on' : c === 'stopped' ? 'Stopped' : 'Not joined');
+      const fill = () => {
+        const term = q.value.trim().toLowerCase();
+        mount(tbody, D.profiles.filter(p => !term || p.name.toLowerCase().includes(term) || p.phone.includes(term.replace(/\D/g, '') || '~')).map(p => h('tr', { style: p.active ? '' : 'opacity:.5' },
+          h('td', {}, h('b', {}, p.name), p.is_admin ? h('span', { class: 'tag', style: 'margin-left:6px' }, 'admin') : null, !p.active ? h('span', { class: 'tag', style: 'margin-left:6px' }, 'inactive') : null,
+            p.notes ? h('div', { class: 'small muted' }, p.notes) : null),
+          h('td', { class: 'mono small' }, formatPhone(p.phone)),
+          h('td', {}, consentChip(p.consent)),
+          h('td', { class: 'small' }, (p.can || []).join(', ') || h('span', { class: 'muted' }, 'none')),
+          h('td', { class: 'small' }, p.last || h('span', { class: 'muted' }, 'never'), h('div', { class: 'muted' }, `${p.count90} in 90 days · ${p.yes}/${p.asked} yes`), p.away_until ? h('div', { class: 'muted' }, `away until ${p.away_until}`) : null),
+          h('td', {}, h('button', { class: 'btn sm', onclick: () => { editing = p; render(); scrollTo({ top: 0, behavior: 'smooth' }); } }, 'Edit')))));
+      };
+      q.addEventListener('input', fill); fill();
+
+      return [
+        D.newSignups.length ? h('div', { class: 'card', style: 'background:var(--teal-soft)' }, h('h3', {}, 'New sign-ups'),
+          h('p', { class: 'small' }, 'These numbers texted JOIN but have no profile yet. Add who they are.'),
+          D.newSignups.map(n => h('div', { class: 'row', style: 'margin-top:6px' }, h('span', { class: 'mono' }, formatPhone(n.phone)), consentChip(n.status),
+            h('button', { class: 'btn sm', onclick: () => { editing = { phone: n.phone }; render(); } }, 'Add profile')))) : null,
+        personForm(editing),
+        h('div', { class: 'card' }, h('div', { class: 'row', style: 'justify-content:space-between' }, h('h3', {}, `People (${D.profiles.filter(p => p.active).length})`), q),
+          h('div', { style: 'overflow-x:auto' }, h('table', {}, h('thead', {}, h('tr', {}, ['Name', 'Phone', 'Texts', 'Can do', 'Last varo', ''].map(t => h('th', {}, t)))), tbody))),
+      ];
+    }
+
+    function personForm(p) {
+      const v = p || {};
+      const allRoles = [...new Set([...D.templates.flatMap(t => t.roles), ...D.profiles.flatMap(x => x.can || [])])];
+      const f = {
+        name: h('input', { value: v.name || '' }), phone: h('input', { type: 'tel', value: v.phone ? formatPhone(v.phone) : '' }),
+        gender: h('select', {}, ['', 'Female', 'Male'].map(g => h('option', { value: g, selected: v.gender === g }, g || '—'))),
+        age: h('select', {}, ['', 'teen', '20s', '30s', '40s', '50s', '60s', '70s+'].map(a => h('option', { value: a, selected: v.age_band === a }, a || '—'))),
+        away: h('input', { type: 'date', value: v.away_until || '' }),
+        notes: h('textarea', { rows: 2 }, v.notes || ''),
+        admin: h('input', { type: 'checkbox', checked: v.is_admin }),
+        active: h('input', { type: 'checkbox', checked: v.active !== false }),
+        extra: h('input', { placeholder: 'Other roles, comma separated' }),
+      };
+      const boxes = h('div', { class: 'checks' }, allRoles.map(r => h('label', {}, h('input', { type: 'checkbox', value: r, checked: (v.can || []).includes(r) }), r)));
+      const save = btn => run(btn, async () => {
+        const can = [...boxes.querySelectorAll('input:checked')].map(i => i.value).concat(f.extra.value.split(',').map(s => s.trim()).filter(Boolean));
+        await post('profile_save', { id: v.id, name: f.name.value, phone: f.phone.value, gender: f.gender.value, age_band: f.age.value, away_until: f.away.value || null, notes: f.notes.value, can, is_admin: f.admin.checked, active: f.active.checked });
+        editing = null;
+      });
+      return h('div', { class: 'card' },
+        h('h3', {}, v.id ? `Edit ${v.name}` : 'Add a person'),
+        h('p', { class: 'small muted' }, 'Several people can share one phone number. Gender, age and notes are admin-only.'),
+        h('div', { class: 'grid2' },
+          h('div', {}, h('label', {}, 'Name'), f.name), h('div', {}, h('label', {}, 'Mobile number'), f.phone),
+          h('div', {}, h('label', {}, 'Gender'), f.gender), h('div', {}, h('label', {}, 'Age'), f.age),
+          h('div', {}, h('label', {}, 'Away until'), f.away)),
+        h('label', {}, 'Can do'), boxes, f.extra,
+        h('label', {}, 'Admin notes'), f.notes,
+        h('div', { class: 'checks', style: 'margin-top:10px' }, h('label', {}, f.active, 'Active'), h('label', {}, f.admin, 'Admin')),
+        h('div', { class: 'row', style: 'margin-top:12px' }, h('button', { class: 'btn primary', onclick: e => save(e.target) }, v.id ? 'Save' : 'Add person'),
+          p ? h('button', { class: 'btn ghost', onclick: () => { editing = null; render(); } }, 'Cancel') : null));
+    }
+
+    // ---------- Messages ----------
+    function messages() {
+      const names = phone => D.profiles.filter(p => p.phone === phone).map(p => p.name).join(', ');
+      const simPhone = h('input', { type: 'tel', placeholder: '(512) 555-0123' });
+      const simBody = h('input', { placeholder: 'e.g. JOIN, YES, NO, STOP' });
+      return [
+        D.mode === 'stub' ? h('div', { class: 'card', style: 'background:var(--mustard-soft)' }, h('h3', {}, 'Pretend someone texted the number'),
+          h('p', { class: 'small' }, 'Test mode only. Runs the real reply logic and logs the reply instead of sending it.'),
+          h('div', { class: 'grid2' }, h('div', {}, h('label', {}, 'From'), simPhone), h('div', {}, h('label', {}, 'Message'), simBody)),
+          h('button', { class: 'btn primary', style: 'margin-top:10px', onclick: e => run(e.target, () => post('simulate_inbound', { phone: simPhone.value, body: simBody.value }), r => r.reply ? `Reply: ${r.reply}` : 'No reply (Twilio handles this one)') }, 'Send pretend text'))
+          : h('div', { class: 'card' }, h('span', { class: 'chip mine' }, 'Live: texts are really sent')),
+        h('div', { class: 'card' }, h('h3', {}, 'Message log'),
+          D.messages.length ? h('div', { style: 'overflow-x:auto' }, h('table', {},
+            h('thead', {}, h('tr', {}, ['When', '', 'Phone', 'Message', 'Status'].map(t => h('th', {}, t)))),
+            h('tbody', {}, D.messages.map(m => h('tr', {},
+              h('td', { class: 'small mono' }, new Date(m.at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })),
+              h('td', {}, h('span', { class: 'chip ' + (m.direction === 'in' ? 'info' : 'full') }, m.direction === 'in' ? 'In' : 'Out')),
+              h('td', { class: 'small' }, h('span', { class: 'mono' }, formatPhone(m.phone)), h('div', { class: 'muted' }, names(m.phone))),
+              h('td', { class: 'small' }, m.body),
+              h('td', { class: 'small muted' }, [m.status, m.kind].filter(Boolean).join(' · '))))))) : h('div', { class: 'empty' }, 'No messages yet.')),
+      ];
+    }
+
+    // ---------- Settings ----------
+    function settings() {
+      const dayOf = D.settings.day_of_check !== false;
+      const tplRow = t => {
+        const name = h('input', { value: t?.name || '', placeholder: 'Template name, e.g. Chandraat' });
+        const roles = h('input', { value: (t?.roles || []).join(', '), placeholder: 'Roles in order, comma separated' });
+        return h('div', { class: 'grid2', style: 'align-items:end;margin-top:8px' }, h('div', {}, name), h('div', {}, roles),
+          h('div', { class: 'row' },
+            h('button', { class: 'btn sm', onclick: e => run(e.target, () => post('template_save', { id: t?.id, name: name.value, roles: roles.value, sort: t?.sort || D.templates.length + 1 })) }, t ? 'Save' : 'Add template'),
+            t ? h('button', { class: 'btn ghost sm', onclick: e => { if (window.confirm(`Delete the ${t.name} template? Existing days keep their roles.`)) run(e.target, () => post('template_delete', { id: t.id }), 'Deleted'); } }, 'Delete') : null));
+      };
+      return [
+        h('div', { class: 'card' }, h('h3', {}, 'Day-of check'),
+          h('p', { class: 'small' }, 'On the morning of a day, text everyone already confirmed: "still good for tonight?" This is the only message that goes out without you pressing a button. You can also turn it off per day.'),
+          h('label', { class: 'row', style: 'margin:0' }, h('input', { type: 'checkbox', checked: dayOf, onchange: e => run(null, () => post('settings_save', { day_of_check: e.target.checked })) }), 'Send day-of checks')),
+        h('div', { class: 'card' }, h('h3', {}, 'Day templates'),
+          h('p', { class: 'small muted' }, 'Starting role lists for new days. Nothing about order or timing is fixed: edit a day after you create it.'),
+          D.templates.map(tplRow), tplRow(null)),
+        h('div', { class: 'card' }, h('h3', {}, 'Texting'),
+          h('p', { class: 'small' }, D.mode === 'stub' ? 'Test mode. Texts are logged in Messages instead of being sent. Switch to live once the Twilio campaign is approved.' : 'Live. Texts go out through Twilio from (737) 263-1065.')),
+      ];
+    }
+
+    load();
+  </script>
+</body>
+</html>
