@@ -4,6 +4,10 @@ import { sb, eq } from '../lib/sb.js';
 import { requireUser, setSession, clearSession, hashCode, newCode } from '../lib/auth.js';
 import { messagingMode, sendText, texts } from '../lib/messaging.js';
 
+// Test mode only: a fake volunteer anyone can log in as, with a fixed code.
+const TEST_PHONE = '+15555555555', TEST_CODE = '123456';
+const isTestLogin = phone => messagingMode() === 'stub' && phone === TEST_PHONE;
+
 const publicProfile = ({ notes, ...p }) => p; // admin notes never go to the volunteer
 
 async function adminCount() {
@@ -21,11 +25,15 @@ export default route({
   'POST start': async ({ body }) => {
     const phone = normalizePhone(body.phone);
     if (!phone) throw new HttpError(400, 'Enter a US mobile number.');
+    if (isTestLogin(phone) && !(await sb.select('profiles', { phone: eq(phone) })).length) {
+      if (!(await sb.one('people', { phone: eq(phone) }))) await sb.insert('people', { phone, status: 'subscribed', subscribed_at: new Date().toISOString() });
+      await sb.insert('profiles', { phone, name: 'Test User', can: ['First dua', 'Tasbih', 'Ginan'] });
+    }
     const profiles = await sb.select('profiles', { phone: eq(phone), active: 'eq.true' });
     if (!profiles.length) throw new HttpError(404, "We don't have that number yet. Text JOIN to (737) 263-1065, or ask the admin to add you.");
 
     const isAdmin = profiles.some(p => p.is_admin);
-    const code = newCode();
+    const code = isTestLogin(phone) && !isAdmin ? TEST_CODE : newCode();
     await sb.upsert('login_codes', { phone, code_hash: hashCode(phone, code), expires_at: new Date(Date.now() + 10 * 60e3).toISOString(), attempts: 0 }, 'phone');
 
     if (messagingMode() === 'live') {
