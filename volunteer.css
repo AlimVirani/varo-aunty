@@ -30,12 +30,3 @@ li strong { display: block; font-size: .82rem; margin-bottom: .2rem }
 li.you { width: fit-content; margin-left: auto; background: var(--green); color: white; border-radius: 1rem 1rem 0 1rem }
 footer { margin-top: 3rem; padding: 1.4rem 0 3rem; border-top: 1px solid var(--line); overflow-wrap: anywhere }
 @media(max-width: 35rem) { nav { width: 100%; justify-content: space-between } }
-form { display: grid; gap: .45rem; margin-top: .6rem }
-label { font-weight: 600; font-size: .95rem }
-input[type=text], input:not([type]), input[type=tel] { font: inherit; padding: .65rem .8rem; border: 1px solid var(--line); border-radius: .6rem; background: white; color: var(--ink); margin-bottom: .5rem }
-.check { display: flex; gap: .7rem; align-items: flex-start; font-weight: 400; font-size: .9rem; line-height: 1.45; margin: .3rem 0 .6rem }
-.check input { width: 1.2rem; height: 1.2rem; margin-top: .15rem; flex: none; accent-color: var(--green) }
-.hp { position: absolute; left: -9999px; width: 1px; height: 1px; opacity: 0 }
-button { justify-self: start; font: inherit; font-weight: 700; padding: .7rem 1.6rem; border: 0; border-radius: 999px; background: var(--green); color: white; cursor: pointer }
-button:hover, button:focus-visible { background: #0a4a3f }
-.result { font-weight: 600 } .result.ok { color: var(--green) } .result.error { color: #9b401e }
