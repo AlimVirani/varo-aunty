@@ -9,7 +9,7 @@ export default route({
     const today = todayLocal();
     const sessions = await sb.select('sessions', { select: 'id,date,title,time,released', released: 'eq.true', date: `gte.${today}`, order: 'date.asc', limit: 20 });
     const slots = sessions.length ? await sb.select('slots', { select: 'id,session_id,role,position,assigned_profile_id', session_id: inList(sessions.map(s => s.id)) }) : [];
-    res.setHeader('Cache-Control', 's-maxage=60, stale-while-revalidate=300');
+    res.setHeader('Cache-Control', 's-maxage=20, stale-while-revalidate=20');
     return { sessions: publicView(sessions, slots, today) };
   },
 });
