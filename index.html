@@ -23,7 +23,6 @@
   </style>
 </head>
 <body>
-  <div id="banner"></div>
   <main>
     <div class="box">
       <h1>Varo Aunty</h1>
@@ -60,13 +59,12 @@
   </main>
 
   <script type="module">
-    import { api, $, mount, toast, testBanner } from '/assets/app.js';
+    import { api, $, toast } from '/assets/app.js';
     const go = isAdmin => { location.href = isAdmin ? '/admin/' : '/me/'; };
     const show = id => { for (const s of ['s-phone', 's-code', 's-name', 's-join']) $('#' + s).hidden = s !== id; const f = $('#' + id + ' input'); if (f) f.focus(); };
     const busy = async (form, fn) => { const b = form.querySelector('button[type=submit]'); b.disabled = true; try { await fn(); } catch (e) { toast(e.message, true); } finally { b.disabled = false; } };
 
     api('/api/auth?action=me').then(m => go(m.isAdmin)).catch(() => {});
-    api('/api/auth?action=status').then(s => mount('#banner', testBanner(s.mode))).catch(() => {});
 
     let phone = '';
     $('#s-phone').addEventListener('submit', e => { e.preventDefault(); phone = $('#phone').value; busy(e.target, async () => {
@@ -74,9 +72,8 @@
       try { r = await api('/api/auth?action=start', { method: 'POST', body: { phone } }); }
       catch (err) { if (err.status === 404) return show('s-join'); throw err; }
       $('#code').value = ''; $('#code').type = 'text'; $('#code-label').textContent = 'Code';
-      if (r.sent) $('#code-hint').textContent = 'Texted to you.';
-      else if (r.adminPasscode) { $('#code-label').textContent = 'Admin passcode'; $('#code').type = 'password'; $('#code-hint').textContent = 'Test mode.'; }
-      else $('#code-hint').textContent = `Test mode: your code is ${r.testCode}.`;
+      $('#code-hint').textContent = r.sent ? 'Texted to you.' : '';
+      if (r.adminPasscode) { $('#code-label').textContent = 'Admin passcode'; $('#code').type = 'password'; }
       show('s-code');
     }); });
 

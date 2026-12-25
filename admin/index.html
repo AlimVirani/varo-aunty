@@ -10,7 +10,6 @@
   <link rel="stylesheet" href="/assets/site.css">
 </head>
 <body>
-  <div id="banner"></div>
   <div id="top"></div>
   <main class="wrap">
     <div class="tabs" role="tablist" id="tabs"></div>
@@ -18,7 +17,7 @@
   </main>
 
   <script type="module">
-    import { api, h, mount, act, toast, topbar, testBanner, formatPhone } from '/assets/app.js';
+    import { api, h, mount, act, toast, topbar, formatPhone } from '/assets/app.js';
 
     let D = null;
     let tab = location.hash.slice(1) || 'days';
@@ -37,7 +36,6 @@
     const run = (btn, fn, ok = 'Saved') => act(btn, async () => { const r = await fn(); await load(); return r; }, ok);
 
     function render() {
-      mount('#banner', testBanner(D.mode));
       mount('#top', topbar(
         h('span', { class: 'small muted' }, D.me.names.join(', ')),
         h('a', { class: 'btn sm', href: '/me/' }, 'My varos'),
@@ -194,7 +192,7 @@
 
     function personForm(p) {
       const v = p || {};
-      const allRoles = [...new Set([...D.templates.flatMap(t => t.roles), ...D.profiles.flatMap(x => x.can || [])])];
+      const allRoles = D.roleNames;
       const f = {
         name: h('input', { value: v.name || '' }), phone: h('input', { type: 'tel', value: v.phone ? formatPhone(v.phone) : '' }),
         gender: h('select', {}, ['', 'Female', 'Male'].map(g => h('option', { value: g, selected: v.gender === g }, g || '—'))),

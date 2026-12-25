@@ -4,7 +4,7 @@
 import { route, HttpError, normalizePhone, todayLocal, dayLabel } from '../lib/http.js';
 import { sb, eq, inList } from '../lib/sb.js';
 import { requireAdmin } from '../lib/auth.js';
-import { sessionsWithSlots, history, suggest, shift } from '../lib/roster.js';
+import { sessionsWithSlots, history, suggest, shift, skills } from '../lib/roster.js';
 import { messagingMode, sendText, texts } from '../lib/messaging.js';
 import { handleInbound } from '../lib/sms.js';
 import { db } from '../lib/db.js';
@@ -69,10 +69,11 @@ export default route({
       sessions: upcoming,
       profiles: profiles.map(p => {
         const h = hist.get(p.id);
-        return { ...p, consent: consent.get(p.phone) || 'pending', count90: h?.count90 || 0, asked: h?.asked || 0, yes: h?.yes || 0, last: h ? Object.values(h.last).sort().pop() || null : null };
+        return { ...p, can: skills(p.can), consent: consent.get(p.phone) || 'pending', count90: h?.count90 || 0, asked: h?.asked || 0, yes: h?.yes || 0, last: h ? Object.values(h.last).sort().pop() || null : null };
       }),
       newSignups: people.filter(pp => !profiles.some(p => p.phone === pp.phone)).map(pp => ({ phone: pp.phone, status: pp.status, subscribed_at: pp.subscribed_at })),
       templates,
+      roleNames: skills([...templates.flatMap(t => t.roles), ...profiles.flatMap(p => p.can || [])]),
       settings: Object.fromEntries(settings.map(s => [s.key, s.value])),
       messages,
     };
@@ -190,7 +191,7 @@ export default route({
     const row = {
       phone, name,
       gender: body.gender || null, age_band: body.age_band || null,
-      can: cleanRoles(body.can), notes: String(body.notes || '').trim() || null,
+      can: skills(cleanRoles(body.can)), notes: String(body.notes || '').trim() || null,
       away_until: body.away_until || null,
       is_admin: Boolean(body.is_admin), active: body.active !== false,
     };

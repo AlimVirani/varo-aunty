@@ -25,7 +25,6 @@ p{margin:.4rem 0 .8rem}
 .brand small{display:block;font:600 11px/1.2 var(--body);color:var(--muted)}
 .logo{width:36px;height:36px;border:2.5px solid var(--ink);border-radius:50%;background:var(--orange);box-shadow:var(--hard-sm);display:grid;place-items:center;font-size:18px}
 .topbar nav{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-.test-banner{background:var(--mustard);border-bottom:3px solid var(--ink);text-align:center;font-weight:800;font-size:13px;padding:6px}
 
 /* controls */
 .btn{display:inline-flex;align-items:center;gap:6px;font:800 14px/1 var(--body);padding:9px 16px;border:2.5px solid var(--ink);border-radius:999px;background:var(--surface);color:var(--ink);box-shadow:var(--hard-sm);cursor:pointer;text-decoration:none;white-space:nowrap}
@@ -85,3 +84,13 @@ td{padding:9px 6px;border-bottom:1px solid var(--line);vertical-align:top}
 footer{margin-top:48px;padding:22px 0 40px;border-top:3px solid var(--ink);background:var(--surface);font-size:13.5px}
 footer .wrap{display:flex;flex-wrap:wrap;gap:8px 22px;justify-content:space-between}
 @media(max-width:760px){.hero{grid-template-columns:1fr;padding-top:28px}}
+
+/* tap-to-toggle picks */
+.picks{display:flex;flex-wrap:wrap;gap:8px;margin:.4rem 0}
+.pick{font:800 14px/1 var(--body);padding:10px 15px;border:2px dashed var(--muted);border-radius:999px;background:transparent;color:var(--muted);cursor:pointer}
+.pick[aria-pressed=true]{border:2px solid var(--ink);background:var(--teal);color:#fff}
+.pick[aria-pressed=true]::before{content:'✓ '}
+.pick[disabled]{opacity:.5}
+/* role rows (volunteer) */
+.role{display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:50px;border-top:1.5px dashed var(--line)}
+.role:first-child{border-top:0}

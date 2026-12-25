@@ -63,11 +63,6 @@ export function formatPhone(p) {
   return m ? `(${m[1]}) ${m[2]}-${m[3]}` : p;
 }
 
-export function testBanner(mode) {
-  if (mode !== 'stub') return null;
-  return h('div', { class: 'test-banner' }, 'Test mode: texts are logged, not sent.');
-}
-
 export function topbar(...navItems) {
   return h('header', { class: 'topbar' }, h('div', { class: 'wrap' },
     h('a', { class: 'brand', href: '/' }, h('span', { class: 'logo', 'aria-hidden': 'true' }, '✦'),

@@ -10,12 +10,11 @@
   <link rel="stylesheet" href="/assets/site.css">
 </head>
 <body>
-  <div id="banner"></div>
   <div id="top"></div>
   <main class="wrap" id="app"><div class="empty" style="margin-top:30px">Loading…</div></main>
 
   <script type="module">
-    import { api, h, mount, act, toast, topbar, testBanner } from '/assets/app.js';
+    import { api, h, mount, act, toast, topbar } from '/assets/app.js';
 
     let me, view, profileId = localStorage.getItem('va_profile');
 
@@ -33,7 +32,6 @@
     const post = (action, body) => api(`/api/me?action=${action}`, { method: 'POST', body: { profile_id: view.profile.id, ...body } });
 
     function render() {
-      mount('#banner', testBanner(me.mode));
       mount('#top', topbar(
         me.isAdmin ? h('a', { class: 'btn teal sm', href: '/admin/' }, 'Admin') : null,
         h('button', { class: 'btn sm', onclick: async () => { await api('/api/auth?action=logout', { method: 'POST' }); location.href = '/'; } }, 'Log out')));
@@ -54,54 +52,61 @@
               h('button', { class: 'btn teal sm', onclick: e => act(e.target, () => post('answer', { ask_id: a.id, reply: 'yes' }).then(load), 'Thanks') }, 'Yes'),
               h('button', { class: 'btn sm', onclick: e => act(e.target, () => post('answer', { ask_id: a.id, reply: 'no' }).then(load), 'Thanks') }, 'No'))))) : null,
 
-        h('section', { class: 'card' },
+        mine.length ? h('section', { class: 'card', style: 'background:var(--ok-soft)' },
           h('h3', {}, 'Your varos'),
-          mine.length ? h('div', { class: 'chips', style: 'margin-top:10px' }, mine.map(({ s, r }) => h('span', { class: 'chip mine' }, `${r.role} · ${s.label}${s.time ? ' · ' + s.time : ''}`)))
-            : h('p', { class: 'muted' }, 'None yet.')),
+          mine.map(({ s, r }) => h('div', { class: 'role' }, h('b', {}, r.role), h('span', {}, [s.label, s.time].filter(Boolean).join(' · '))))) : null,
 
-        h('h2', { style: 'margin-top:26px' }, 'Upcoming'),
+        h('h2', { style: 'margin-top:26px' }, 'Request a varo'),
         view.sessions.length ? view.sessions.map(sessionCard) : h('div', { class: 'empty' }, 'Nothing posted yet.'),
 
-        householdCard(),
+        aboutCard(), householdCard(),
       );
     }
 
     function sessionCard(s) {
       const coming = (status) => h('button', {
-        class: 'btn sm' + (s.coming === status ? (status === 'yes' ? ' teal' : ' danger') : ''),
+        class: 'pick', 'aria-pressed': String(s.coming === status),
         onclick: e => act(e.target, () => post('attend', { session_id: s.id, status: s.coming === status ? null : status }).then(load)),
       }, status === 'yes' ? 'Coming' : 'Not coming');
       return h('div', { class: 'card' },
-        h('div', { class: 'row', style: 'justify-content:space-between' },
-          h('div', {}, h('h3', {}, `${s.label} · ${s.title}`), s.time ? h('span', { class: 'small muted' }, s.time) : null),
+        h('div', { class: 'row', style: 'justify-content:space-between;margin-bottom:8px' },
+          h('div', {}, h('h3', {}, /^\w+day$/i.test(s.title) ? s.label : `${s.label} · ${s.title}`), s.time ? h('span', { class: 'small muted' }, s.time) : null),
           h('div', { class: 'row' }, coming('yes'), coming('no'))),
-        h('div', { style: 'margin-top:10px;display:flex;flex-direction:column;gap:8px' }, s.roles.map(r => h('div', { class: 'row', style: 'justify-content:space-between' },
-          h('span', { class: 'chip ' + (r.state === 'mine' ? 'mine' : r.state === 'full' ? 'full' : r.requested ? 'asked' : 'open') }, r.role),
-          r.state === 'mine' ? h('span', { class: 'small' }, 'Yours')
-          : r.state === 'full' ? h('span', { class: 'small muted' }, 'Filled')
-          : r.requested ? h('span', { class: 'row small' }, 'Requested', h('button', { class: 'btn ghost sm', onclick: e => act(e.target, () => post('withdraw', { slot_id: r.slot_id }).then(load), 'Withdrawn') }, 'Withdraw'))
-          : h('button', { class: 'btn primary sm', onclick: e => act(e.target, () => post('request', { slot_id: r.slot_id }).then(load), 'Requested') }, 'I can')))));
+        h('div', {}, s.roles.map(r => h('div', { class: 'role' },
+          h('b', { class: r.state === 'full' ? 'muted' : '' }, r.role),
+          r.state === 'mine' ? h('span', { class: 'chip mine' }, 'Yours')
+          : r.state === 'full' ? h('span', { class: 'muted' }, 'Filled')
+          : r.requested ? h('span', { class: 'row' }, h('span', { class: 'chip asked' }, 'Requested'), h('button', { class: 'btn ghost sm', onclick: e => act(e.target, () => post('withdraw', { slot_id: r.slot_id }).then(load)) }, 'Undo'))
+          : h('button', { class: 'btn primary', onclick: e => act(e.target, () => post('request', { slot_id: r.slot_id }).then(load), 'Requested') }, 'Request')))));
+    }
+
+    // Tap to turn a varo on or off. onchange gets the new list.
+    function picks(selected, onchange) {
+      const on = new Set(selected);
+      return h('div', { class: 'picks' }, view.roleNames.map(r => h('button', { type: 'button', class: 'pick', 'aria-pressed': String(on.has(r)), onclick: e => {
+        on.has(r) ? on.delete(r) : on.add(r);
+        e.target.setAttribute('aria-pressed', String(on.has(r)));
+        onchange([...on], e.target);
+      } }, r)));
+    }
+
+    function aboutCard() {
+      let last = Promise.resolve(); // one save at a time, so quick taps land in order
+      const save = (btn, patch) => { last = last.then(() => act(btn, () => post('update_profile', patch), 'Saved')); };
+      return h('section', { class: 'card', style: 'margin-top:26px' },
+        h('h3', {}, 'I can do'),
+        picks(view.profile.can || [], (can, btn) => { view.profile.can = can; save(btn, { can }); }),
+        h('label', { for: 'away' }, 'Away until'),
+        h('input', { id: 'away', type: 'date', value: view.profile.away_until || '', style: 'width:auto', onchange: e => save(null, { away_until: e.target.value || null }) }));
     }
 
     function householdCard() {
-      const roleBoxes = (selected = []) => h('div', { class: 'checks' }, view.roleNames.map(r => h('label', {}, h('input', { type: 'checkbox', value: r, checked: selected.includes(r) }), r)));
-      const picked = box => [...box.querySelectorAll('input:checked')].map(i => i.value);
-
-      const meBoxes = roleBoxes(view.profile.can || []);
-      const away = h('input', { type: 'date', value: view.profile.away_until || '', style: 'width:auto' });
-      const newName = h('input', { placeholder: 'Name' });
-      const newBoxes = roleBoxes();
-
-      return h('section', { class: 'card', style: 'margin-top:26px' },
-        h('h3', {}, 'Settings'),
-        h('label', {}, 'I can do'), meBoxes,
-        h('label', {}, 'Away until'), away,
-        h('div', { class: 'row', style: 'margin-top:12px' }, h('button', { class: 'btn sm', onclick: e => act(e.target, () => post('update_profile', { can: picked(meBoxes), away_until: away.value || null }).then(load), 'Saved') }, 'Save')),
-        h('hr', { style: 'border:0;border-top:2px dashed var(--line);margin:18px 0' }),
-        h('h3', {}, 'Add someone on this phone'),
-                h('div', { class: 'grid2' }, h('div', {}, h('label', {}, 'Name'), newName)),
-        h('label', {}, 'Can do'), newBoxes,
-        h('div', { class: 'row', style: 'margin-top:12px' }, h('button', { class: 'btn sm', onclick: e => act(e.target, async () => { await post('add_profile', { name: newName.value, can: picked(newBoxes) }); me = null; await load(); }, 'Added') }, 'Add')));
+      let can = [];
+      const name = h('input', { placeholder: 'Name', 'aria-label': 'Name' });
+      return h('section', { class: 'card' },
+        h('h3', { style: 'margin-bottom:8px' }, 'Add someone on this phone'),
+        name, h('label', {}, 'They can do'), picks([], c => { can = c; }),
+        h('button', { class: 'btn', onclick: e => act(e.target, async () => { await post('add_profile', { name: name.value, can }); me = null; await load(); }, 'Added') }, 'Add'));
     }
 
     load();

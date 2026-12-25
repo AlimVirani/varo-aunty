@@ -152,6 +152,7 @@ assert.equal(hist.get(9).last.ginan, '2025-12-12');
 const sug = R.suggest({ session: { ...sessions[0], id: 1 }, slot: slots[0], profiles, people, requests: [{ slot_id: 10, profile_id: 11, status: 'pending' }], attendance: [{ session_id: 1, profile_id: 9, status: 'no' }], asks, sessionSlots: slots.filter(x => x.session_id === 1), hist });
 assert.deepEqual(sug.map(x => x.name), ['Amin']); // 7,8 busy; 9 not coming; 10 away; 12 can't
 assert.ok(sug[0].reasons.includes('asked for it'));
+assert.deepEqual(R.skills(['First dua', 'Tasbih', 'Second dua', 'Gatpat dua']), ['Dua', 'Tasbih', 'Gatpat dua']);
 console.log('roster ok');
 
 // Login tokens

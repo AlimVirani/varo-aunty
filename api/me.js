@@ -4,9 +4,9 @@
 import { route, HttpError, todayLocal } from '../lib/http.js';
 import { sb, eq, inList } from '../lib/sb.js';
 import { requireUser, ownProfile } from '../lib/auth.js';
-import { volunteerView } from '../lib/roster.js';
+import { volunteerView, skills } from '../lib/roster.js';
 
-const cleanRoles = can => [...new Set((Array.isArray(can) ? can : []).map(s => String(s).trim()).filter(Boolean))].slice(0, 30);
+const cleanRoles = can => skills(Array.isArray(can) ? can : []).slice(0, 30);
 
 async function load(profileIds) {
   const today = todayLocal();
@@ -19,7 +19,7 @@ async function load(profileIds) {
     sb.select('asks', { select: 'id,profile_id,role,day,kind,status', profile_id: inList(profileIds), status: 'eq.sent' }),
     sb.select('day_templates', { select: 'roles' }),
   ]);
-  return { today, sessions, slots, requests, attendance, asks, roleNames: [...new Set(templates.flatMap(t => t.roles))] };
+  return { today, sessions, slots, requests, attendance, asks, roleNames: skills(templates.flatMap(t => t.roles)) };
 }
 
 async function slotFor(slotId) {
@@ -37,8 +37,8 @@ export default route({
     const profile = ownProfile(u, url.searchParams.get('profile') || u.profiles[0].id);
     const data = await load(u.profiles.map(p => p.id));
     return {
-      profile: { id: profile.id, name: profile.name, can: profile.can, away_until: profile.away_until },
-      household: u.profiles.map(p => ({ id: p.id, name: p.name, can: p.can, away_until: p.away_until })),
+      profile: { id: profile.id, name: profile.name, can: skills(profile.can), away_until: profile.away_until },
+      household: u.profiles.map(p => ({ id: p.id, name: p.name, can: skills(p.can), away_until: p.away_until })),
       roleNames: data.roleNames,
       ...volunteerView(data, profile.id, data.today),
     };

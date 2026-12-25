@@ -38,13 +38,10 @@ export default route({
     const code = isTestLogin(phone) && !isAdmin ? TEST_CODE : newCode();
     await sb.upsert('login_codes', { phone, code_hash: hashCode(phone, code), expires_at: new Date(Date.now() + 10 * 60e3).toISOString(), attempts: 0 }, 'phone');
 
-    if (messagingMode() === 'live') {
-      await sendText({ phone, body: texts.login(code), kind: 'login', requireConsent: false });
-      return { sent: true };
-    }
-    // Test mode: no texts go out. Volunteers see their code on screen.
-    // Admins must use the admin passcode instead, so nobody can open the admin view with just a phone number.
-    return isAdmin ? { sent: false, adminPasscode: true } : { sent: false, testCode: code };
+    // Test mode: admins use the admin passcode. Everyone else's code lands in the admin's message log, never on screen.
+    if (messagingMode() === 'stub' && isAdmin) return { sent: false, adminPasscode: true };
+    if (!isTestLogin(phone)) await sendText({ phone, body: texts.login(code), kind: 'login', requireConsent: false });
+    return { sent: messagingMode() === 'live' };
   },
 
   'POST verify': async ({ res, body }) => {
