@@ -115,6 +115,10 @@ assert.match(askText({ name: 'A', role: 'Ginan', day: 'Fri 9 Jan', time: '7:30 P
   assert.match((await t('ginan thu')).text, /taken Thu 8 Jan/);
   assert.match((await t('dua thu')).text, /Requested Second dua/);
   assert.match((await t('first dua thu')).text, /taken/);
+  assert.match((await t('firman 9 jan')).text, /Requested Firman Fri 9 Jan/);
+  assert.match((await t('coming january 8th')).text, /coming Thu 8 Jan/);
+  assert.match((await t('firman 20 feb')).text, /Nothing is posted/);
+  m._state.requests.pop();
   assert.match((await t('ginan')).text, /open Fri 9 Jan/);
   assert.match((await t('I want to do ginan soon')).text, /wants Ginan soon/);
   assert.match((await t('not coming fri')).text, /not coming Fri 9 Jan\. You had requested Ginan/);
