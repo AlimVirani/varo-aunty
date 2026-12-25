@@ -8,7 +8,7 @@ import { sessionsWithSlots, history, suggest, shift, skill, skills, isAway, dayS
 import { messagingMode, texts } from '../lib/messaging.js';
 import { handleInbound } from '../lib/sms.js';
 import { db } from '../lib/db.js';
-import { msgVars, tryText, assignSlot, askSlot, clearChecks, askedToday } from '../lib/actions.js';
+import { msgVars, tryText, assignSlot, askSlot, clearChecks, askedOn } from '../lib/actions.js';
 import { isFake, isTestPhone } from '../lib/testmode.js';
 import { fillDemo, clearDemo } from '../lib/demo.js';
 
@@ -76,7 +76,7 @@ export default route({
         sl.asks = asks.filter(a => a.slot_id === sl.id).map(a => ({ id: a.id, profile_id: a.profile_id, status: a.status, kind: a.kind, closed: a.closed }));
         // Will the morning check still go out to this person? (It runs by 11 AM.)
         sl.autoCheck = Boolean(sl.assigned_profile_id) && s.day_of_check && !settings.some(x => x.key === 'day_of_check' && x.value === false)
-          && (s.date > today || (s.date === today && new Date().getUTCHours() < 17)) && !askedToday(asks, sl, today);
+          && (s.date > today || (s.date === today && new Date().getUTCHours() < 17)) && !askedOn(s.date, asks, sl);
         sl.suggestions = !sl.assigned_profile_id && s.date >= today
           ? suggest({ session: s, slot: sl, profiles, people, requests, attendance: known, asks, sessionSlots: s.slots, hist, wants, usual: wd })
           : [];
