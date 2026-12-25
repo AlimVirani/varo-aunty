@@ -76,4 +76,40 @@ assert.match(res.out, /down for First dua on Fri 4 Dec/);
 await handler(req, res);
 assert.doesNotMatch(res.out, /<b>/);
 console.log('handler ok');
+
+// SMS flow against an in-memory db
+const { setDb, memoryDb } = await import('../lib/db.js');
+const { handleInbound, WELCOME, NOT_SIGNED_UP, askText } = await import('../lib/sms.js');
+const mem = memoryDb(); setDb(mem);
+const P = '+15125550111';
+assert.equal((await handleInbound(P, 'hello')).text, NOT_SIGNED_UP);
+assert.equal((await handleInbound(P, ' join ')).text, WELCOME);
+assert.equal(mem._state.people.get(P).status, 'subscribed');
+assert.match((await handleInbound(P, 'yes')).text, /no open request/);
+await mem.createAsk({ phone: P, name: 'Alim', role: 'Ginan', day: 'Fri 9 Jan' });
+let r = await handleInbound(P, 'Yes!');
+assert.equal(r.event, 'ask_yes'); assert.match(r.text, /confirm Ginan on Fri 9 Jan/);
+assert.equal(mem._state.asks[0].status, 'yes');
+await mem.createAsk({ phone: P, name: 'Alim', role: 'Tasbih', day: 'Thu 8 Jan' });
+assert.equal((await handleInbound(P, 'no sorry')).event, 'ask_no');
+assert.equal((await handleInbound(P, 'HELP')).text, null);
+assert.equal((await handleInbound(P, 'Stop')).text, null);
+assert.equal(mem._state.people.get(P).status, 'stopped');
+assert.equal((await handleInbound(P, 'yes')).event, 'start');
+assert.equal(mem._state.people.get(P).status, 'subscribed');
+assert.deepEqual(mem._state.consent.map(c => c.event), ['join', 'stop', 'start']);
+assert.equal(WELCOME, "Volunteer Coordination by Savja Holdings LLC: You're signed up for volunteer requests, confirmations and reminders. Message frequency varies. Msg & data rates may apply. Reply HELP for help or STOP to opt out. Terms: varosignup.org/terms Privacy: varosignup.org/privacy");
+assert.match(askText({ name: 'A', role: 'Ginan', day: 'Fri 9 Jan', time: '7:30 PM' }), /Ginan on Fri 9 Jan at 7:30 PM\? Reply YES or NO/);
+console.log('sms flow ok');
+
+// SMS webhook handler
+const { default: smsHandler } = await import('../api/sms.js');
+[req, res] = fake({ From: '+15125550222', Body: 'JOIN', MessageSid: 'SM1' });
+req.url = '/api/sms';
+await smsHandler(req, res);
+assert.equal(res.code, 200); assert.match(res.out, /signed up for volunteer requests/); assert.match(res.out, /Msg &amp; data/);
+[req, res] = fake({ From: '+15125550222', Body: 'STOP' });
+await smsHandler(req, res);
+assert.match(res.out, /<Response\/>/);
+console.log('sms handler ok');
 console.log('ALL OK');
