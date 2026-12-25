@@ -218,7 +218,7 @@
 
     // ---------- People ----------
     function people() {
-      const q = h('input', { placeholder: 'Search', style: 'max-width:320px' });
+      const q = h('input', { placeholder: 'Search', style: 'width:220px' });
       const tbody = h('tbody');
       const consentChip = c => h('span', { class: 'chip ' + (c === 'subscribed' ? 'mine' : c === 'stopped' ? 'open' : 'full') }, c === 'subscribed' ? 'Joined' : c === 'stopped' ? 'Stopped' : 'Not joined');
       const F = {

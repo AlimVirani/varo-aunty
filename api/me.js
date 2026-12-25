@@ -97,6 +97,7 @@ export default route({
     if (!['yes', 'no'].includes(body.reply)) throw new HttpError(400, 'Reply yes or no.');
     const rows = await sb.update('asks', { id: eq(Number(body.ask_id)), profile_id: eq(p.id), status: 'eq.sent' }, { status: body.reply, answered_at: new Date().toISOString() });
     if (!rows.length) throw new HttpError(404, 'That request was already answered.');
+    await db.dayofReply(rows[0]);
     await sb.insert('events', { actor: u.phone, type: 'ask_answer', data: { ask_id: rows[0].id, reply: body.reply, source: 'app' } });
     return { ok: true };
   },
